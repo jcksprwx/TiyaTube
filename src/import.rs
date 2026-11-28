@@ -1,6 +1,6 @@
 //! Import/export of subscriptions, history and playlists.
 //! Supports YouTube Takeout (CSV + watch-history.json), NewPipe JSON, FreeTube .db (NDJSON), OPML,
-//! and Stream Tube's own full backup JSON.
+//! and TiyaTube's own full backup JSON.
 use crate::api::types::VideoItem;
 use crate::store;
 use anyhow::{Result, anyhow};
@@ -62,7 +62,7 @@ pub fn import_file(path: &Path) -> Result<ImportReport> {
     if trimmed.starts_with('{') || trimmed.starts_with('[') {
         if let Ok(v) = serde_json::from_str::<Value>(&text) {
             import_json_value(&v, &mut rep)?;
-            let backup = v.get("streamtube").is_some() || v.get("ferrotube").is_some();
+            let backup = v.get("tiyatube").is_some() || v.get("streamtube").is_some() || v.get("ferrotube").is_some();
             if !backup && rep.subscriptions + rep.history + rep.playlists == 0 {
                 return Err(anyhow!(crate::i18n::t("Nothing to import in this file").to_string()));
             }
@@ -124,8 +124,8 @@ fn split_csv(line: &str) -> Vec<String> {
 }
 
 fn import_json_value(v: &Value, rep: &mut ImportReport) -> Result<()> {
-    // Stream Tube backup (also from when the app was called Ferrotube)
-    if v.get("streamtube").is_some() || v.get("ferrotube").is_some() {
+    // TiyaTube backup (also from when the app was called Stream Tube or Ferrotube)
+    if v.get("tiyatube").is_some() || v.get("streamtube").is_some() || v.get("ferrotube").is_some() {
         for s in v["subscriptions"].as_array().into_iter().flatten() {
             if let (Some(id), Some(name)) = (s["channel_id"].as_str(), s["name"].as_str()) {
                 store::subscribe(id, name, s["avatar"].as_str());
@@ -301,7 +301,7 @@ pub fn export_backup(path: &Path) -> Result<()> {
         .map(|p| json!({ "name": p.name, "color": p.color, "channels": p.channels }))
         .collect();
     let doc = json!({
-        "streamtube": 1,
+        "tiyatube": 1,
         "subscriptions": subs,
         "history": history,
         "playlists": playlists,

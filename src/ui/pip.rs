@@ -185,10 +185,14 @@ fn placeholder() -> impl IntoElement {
 }
 
 impl PipView {
-    /// The main window's playback keys, for when the PiP window has the focus.
+    /// The main window's playback keys (customized via `shortcuts`), for when PiP has focus.
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::shortcuts::{ShortcutAction, ShortcutCategory};
+        if crate::shortcuts::is_capturing() {
+            return;
+        }
         let m = &ev.keystroke.modifiers;
-        if m.control || m.platform || m.alt {
+        if m.platform {
             return;
         }
         let k = super::app::shortcut_key(&ev.keystroke.key);
@@ -196,37 +200,80 @@ impl PipView {
             close(window, cx);
             return;
         }
-        let key = match ev.keystroke.key_char.as_deref() {
+        let key_char = match ev.keystroke.key_char.as_deref() {
             Some(c @ ("-" | "+" | "<" | ">")) => c,
             _ => k,
         };
         let step = crate::store::settings_snapshot().seek_step;
+        let allowed = [ShortcutCategory::Player, ShortcutCategory::MultiWindow];
+        let matched = crate::shortcuts::match_action(m.control, m.alt, m.shift, k, &allowed)
+            .or_else(|| (key_char != k).then(|| crate::shortcuts::match_action(m.control, m.alt, m.shift, key_char, &allowed)).flatten());
+
+        if matches!(matched, Some(ShortcutAction::TogglePip | ShortcutAction::ClosePlayerWindow)) {
+            close(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        let has_binding = |key: &str| crate::shortcuts::match_action(m.control, m.alt, m.shift, key, &allowed).is_some();
+
         let handled = self.player.update(cx, |pl, cx| {
             if pl.video.is_none() {
                 return false;
             }
-            match (key, m.shift) {
-                ("space", _) | ("k", false) => {
+            match matched {
+                Some(ShortcutAction::PlayPause) => {
                     if !ev.is_held {
                         pl.toggle_pause(cx);
                     }
                 }
-                ("j", false) => pl.seek_by(-10.0),
-                ("l", false) => pl.seek_by(10.0),
-                ("left" | "right", _) => {
+                Some(ShortcutAction::SeekBack10) => pl.seek_by(-10.0),
+                Some(ShortcutAction::SeekForward10) => pl.seek_by(10.0),
+                Some(ShortcutAction::SeekBack) => {
                     let before = pl.time;
-                    pl.seek_by(if key == "left" { -step } else { step });
+                    pl.seek_by(-step);
                     pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
                 }
-                ("up" | "down", _) => {
-                    pl.set_volume(pl.volume + if key == "up" { 5.0 } else { -5.0 });
+                Some(ShortcutAction::SeekForward) => {
+                    let before = pl.time;
+                    pl.seek_by(step);
+                    pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
+                }
+                Some(ShortcutAction::SeekStart) => pl.seek_to(0.0),
+                Some(ShortcutAction::SeekEnd) => {
+                    let d = pl.duration;
+                    pl.seek_to((d - 1.0).max(0.0));
+                }
+                Some(ShortcutAction::VolumeUp) => {
+                    pl.set_volume(pl.volume + 5.0);
                     pl.show_keyboard_feedback(KeyboardFeedback::Volume(pl.volume), cx);
                 }
-                ("m", false) => pl.toggle_mute(),
-                ("," | "." | "=", true) | ("<" | ">" | "-" | "+", _) => {
-                    pl.step_speed(matches!(key, "." | "=" | ">" | "+"));
+                Some(ShortcutAction::VolumeDown) => {
+                    pl.set_volume(pl.volume - 5.0);
+                    pl.show_keyboard_feedback(KeyboardFeedback::Volume(pl.volume), cx);
+                }
+                Some(ShortcutAction::Mute) => pl.toggle_mute(),
+                Some(ShortcutAction::SpeedDown) => {
+                    pl.step_speed(false);
                     crate::ui::toast(cx, crate::i18n::tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
                 }
+                Some(ShortcutAction::SpeedUp) => {
+                    pl.step_speed(true);
+                    crate::ui::toast(cx, crate::i18n::tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
+                }
+                Some(ShortcutAction::ToggleCaptions) => pl.toggle_captions(cx),
+                Some(ShortcutAction::Screenshot) => pl.screenshot(cx),
+                _ if !m.control && !m.alt => match (key_char, m.shift) {
+                    ("k", false) if !has_binding("k") => {
+                        if !ev.is_held {
+                            pl.toggle_pause(cx);
+                        }
+                    }
+                    ("-" | "+", _) if !has_binding(key_char) => {
+                        pl.step_speed(key_char == "+");
+                        crate::ui::toast(cx, crate::i18n::tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
+                    }
+                    _ => return false,
+                },
                 _ => return false,
             }
             cx.notify();

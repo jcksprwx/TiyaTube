@@ -1,4 +1,4 @@
-1 ICON "streamtube.ico"
+1 ICON "tiyatube.ico"
 // the icon in each accent colour (src/ui/app_icon.rs ACCENTS order)
 101 ICON "accent/ff0033.ico"
 102 ICON "accent/f0307e.ico"

@@ -8,12 +8,11 @@ use anyhow::{Context as _, Result, anyhow};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const REPO: &str = "Avaneesh-Inamdar/Stream-Tube-Desktop";
-/// Where release files may come from. The project is moving to the StreamTubeProject
-/// organization; once it has, GitHub serves the files from there, so versions from
-/// before the move have to accept both places to keep updating.
-const RELEASE_REPOS: [&str; 2] = [REPO, "StreamTubeProject/Stream-Tube-Desktop"];
-pub const RELEASES_PAGE: &str = "https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases";
+const REPO: &str = "jcksprwx/TiyaTube";
+const RELEASE_REPOS: [&str; 1] = [REPO];
+pub const REPO_URL: &str = "https://github.com/jcksprwx/TiyaTube";
+pub const RELEASES_PAGE: &str = "https://github.com/jcksprwx/TiyaTube/releases";
+pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/jcksprwx/TiyaTube/releases/latest";
 
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -133,28 +132,57 @@ pub(crate) fn file_sha256(path: &std::path::Path) -> Result<String> {
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The newest published release, if it is newer than this build.
-pub fn check() -> Result<Option<Release>> {
-    let v = http::get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))?;
-    let list = v.as_array().ok_or_else(|| anyhow!("unexpected reply from GitHub"))?;
-    let newest = list
-        .iter()
-        .filter(|r| !r.get("draft").and_then(Value::as_bool).unwrap_or(false))
-        .filter_map(|r| Some((r.get("tag_name")?.as_str()?.to_string(), r)))
-        .max_by(|a, b| parse_version(&a.0).cmp(&parse_version(&b.0)));
-    let Some((tag, r)) = newest else { return Ok(None) };
-    if !is_newer(&tag, current_version()) {
-        return Ok(None);
+fn parse_release(r: &Value) -> Option<Release> {
+    if r.get("draft").and_then(Value::as_bool).unwrap_or(false) {
+        return None;
     }
+    let tag = r.get("tag_name")?.as_str()?.to_string();
     let s = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-    Ok(Some(Release {
+    Some(Release {
         name: Some(s("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| tag.clone()),
         tag,
         notes: s("body"),
         page: s("html_url"),
         prerelease: r.get("prerelease").and_then(Value::as_bool).unwrap_or(false),
         asset: r.get("assets").and_then(Value::as_array).and_then(|a| pick_asset(a)),
-    }))
+    })
+}
+
+/// The newest published release from GitHub, if it is newer than this build.
+/// Queries `/releases/latest` first, falling back to `/releases?per_page=15` so
+/// pre-releases are also discovered and empty/404 release feeds report up-to-date.
+pub fn check() -> Result<Option<Release>> {
+    let mut best: Option<Release> = match http::get_json(LATEST_RELEASE_API) {
+        Ok(v) => parse_release(&v),
+        Err(e) if e.to_string().contains("HTTP 404") => None,
+        Err(e) => return Err(e),
+    };
+
+    if best.as_ref().is_none_or(|r| !is_newer(&r.tag, current_version())) {
+        let list_url = format!("https://api.github.com/repos/{REPO}/releases?per_page=15");
+        match http::get_json(&list_url) {
+            Ok(v) => {
+                let list = v.as_array().ok_or_else(|| anyhow!("unexpected reply from GitHub"))?;
+                let from_list = list
+                    .iter()
+                    .filter_map(parse_release)
+                    .max_by(|a, b| parse_version(&a.tag).cmp(&parse_version(&b.tag)));
+                if let Some(cand) = from_list {
+                    if best
+                        .as_ref()
+                        .is_none_or(|cur| parse_version(&cand.tag) > parse_version(&cur.tag))
+                    {
+                        best = Some(cand);
+                    }
+                }
+            }
+            Err(e) if e.to_string().contains("HTTP 404") => {}
+            Err(_e) if best.is_some() => {}
+            Err(e) => return Err(e),
+        }
+    }
+
+    Ok(best.filter(|r| is_newer(&r.tag, current_version())))
 }
 
 fn set_status(st: Status, cx: &mut App) {
@@ -183,7 +211,7 @@ pub fn check_now(manual: bool, cx: &mut App) {
             Ok(None) => {
                 set_status(Status::UpToDate, cx);
                 if manual {
-                    toast(cx, tf!("Stream Tube {0} is the latest version", current_version()));
+                    toast(cx, tf!("TiyaTube {0} is the latest version", current_version()));
                 }
             }
             Err(e) => {
@@ -304,8 +332,8 @@ fn installer_command(path: &std::path::Path, executable: Option<&std::path::Path
 fn portable_dir(executable: &std::path::Path) -> Option<&std::path::Path> {
     let dir = executable.parent()?;
     let name = executable.file_name()?.to_str()?;
-    let portable = dir.join("streamtube.portable").is_file() || dir.join("README.md").is_file();
-    (name.eq_ignore_ascii_case("streamtube.exe") && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
+    let portable = dir.join("tiyatube.portable").is_file() || dir.join("streamtube.portable").is_file() || dir.join("README.md").is_file();
+    (name.eq_ignore_ascii_case("tiyatube.exe") && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
 }
 
 fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
@@ -330,9 +358,9 @@ mod tests {
 
     #[test]
     fn portable_update_targets_the_running_copy() {
-        let dir = crate::store::data_dir().join("Папка Stream Tube");
+        let dir = crate::store::data_dir().join("Папка TiyaTube");
         std::fs::create_dir_all(&dir).unwrap();
-        let executable = dir.join("streamtube.exe");
+        let executable = dir.join("tiyatube.exe");
         let setup = std::path::Path::new("update-setup.exe");
         std::fs::write(dir.join("libmpv-2.dll"), []).unwrap();
         assert!(!installer_command(setup, Some(&executable)).get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
@@ -361,15 +389,33 @@ mod tests {
         let asset = |name: &str, url: &str| {
             serde_json::json!({ "name": name, "browser_download_url": url, "size": 5, "digest": format!("sha256:{}", "AB".repeat(32)) })
         };
-        let good = format!("StreamTube-1.0.0-{ext}");
-        let ok = pick_asset(&[asset(&good, &format!("https://github.com/{}/releases/download/v1.0.0/{good}", super::REPO))]).unwrap();
+        let good = format!("TiyaTube-Setup.exe");
+        let ok = pick_asset(&[asset(&good, &format!("https://github.com/{}/releases/download/v1.0.3/{good}", super::REPO))]).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
-        // another repository, or a name that is a path
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/someone/else/releases/download/v1.0.0/{good}"))]).is_none());
-        assert!(pick_asset(&[asset(&format!("..\\{good}"), &format!("https://github.com/{}/releases/download/v1.0.0/x", super::REPO))]).is_none());
-        // the organization the project is moving to, but not names that only start the same
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProject/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_some());
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProject/Stream-Tube-Desktop-fork/releases/download/v1.0.0/{good}"))]).is_none());
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProjectX/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_none());
+        // another repository, fork with prefix match, or a name that is a path must be rejected
+        assert!(pick_asset(&[asset(&good, &format!("https://github.com/someone/else/releases/download/v1.0.3/{good}"))]).is_none());
+        assert!(pick_asset(&[asset(&format!("..\\{good}"), &format!("https://github.com/{}/releases/download/v1.0.3/x", super::REPO))]).is_none());
+        assert!(pick_asset(&[asset(&good, &format!("https://github.com/jcksprwx/TiyaTube-fork/releases/download/v1.0.3/{good}"))]).is_none());
+        assert!(pick_asset(&[asset(&good, &format!("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_none());
+
+        // GitHub /releases/latest API payload parsing for TiyaTube
+        let payload = serde_json::json!({
+            "tag_name": "v1.0.3",
+            "name": "TiyaTube v1.0.3",
+            "body": "Auto-update release notes",
+            "html_url": "https://github.com/jcksprwx/TiyaTube/releases/tag/v1.0.3",
+            "draft": false,
+            "prerelease": false,
+            "assets": [{
+                "name": format!("TiyaTube-1.0.3-{ext}"),
+                "browser_download_url": format!("https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-{ext}"),
+                "size": 12345,
+                "digest": format!("sha256:{}", "CD".repeat(32))
+            }]
+        });
+        let rel = super::parse_release(&payload).expect("valid release payload");
+        assert_eq!(rel.tag, "v1.0.3");
+        assert!(super::is_newer(&rel.tag, "1.0.0"));
+        assert!(rel.asset.is_some());
     }
 }

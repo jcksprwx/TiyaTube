@@ -42,10 +42,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # libmpv is loaded at runtime, so building and testing don't need it
-      - name: Build
-        run: cargo build --release --locked
+      - name: Format Check
+        run: cargo fmt --check
+
+      - name: Check
+        run: cargo check --locked
 
       - name: Test
+        run: cargo test --locked
+
+      - name: Release Build
+        run: cargo build --release --locked
+
+      - name: Release Tests
         run: cargo test --release --locked
 
       - name: Get libmpv
@@ -98,19 +107,27 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          & $iscc /Q "/DAppVersion=$version" installer\streamtube.iss
+          & $iscc /Q "/DAppVersion=$version" installer\tiyatube.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
           # zip: the app and libmpv, to run without installing
-          $name = "StreamTube-$version-windows-x64"
-          New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item target/release/streamtube.exe, third_party/mpv/libmpv-2.dll, README.md "dist/$name/"
-          New-Item -ItemType File -Path "dist/$name/streamtube.portable" | Out-Null
-          New-Item -ItemType Directory -Force "dist/$name/vulkan" | Out-Null
-          Copy-Item third_party/vulkan/vulkan-1.dll, third_party/vulkan/LICENSE.txt "dist/$name/vulkan/"
-          Copy-Item LICENSE "dist/$name/LICENSE.txt"
-          Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
-          Remove-Item -Recurse "dist/$name"
+          $stage = "dist/TiyaTube-Windows-x64"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item target/release/tiyatube.exe, third_party/mpv/libmpv-2.dll, README.md, RELEASE_NOTES.md "$stage/"
+          New-Item -ItemType File -Path "$stage/tiyatube.portable" | Out-Null
+          New-Item -ItemType Directory -Force "$stage/vulkan" | Out-Null
+          Copy-Item third_party/vulkan/vulkan-1.dll, third_party/vulkan/LICENSE.txt "$stage/vulkan/"
+          New-Item -ItemType Directory -Force "$stage/licenses/smarttube-subtitles" | Out-Null
+          Copy-Item third_party/smarttube-subtitles/* "$stage/licenses/smarttube-subtitles/"
+          Copy-Item LICENSE "$stage/LICENSE.txt"
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/TiyaTube-Windows-x64.zip" -Force
+          Remove-Item -Recurse $stage
+
+          Push-Location dist
+          Get-FileHash TiyaTube-Setup.exe, TiyaTube-Windows-x64.zip -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content -Encoding utf8 SHA256SUMS.txt
+          Pop-Location
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v4
@@ -118,6 +135,8 @@ jobs:
         with:
           name: windows-x64
           path: |
-            dist/*-setup.exe
-            dist/*.zip
+            dist/TiyaTube-Setup.exe
+            dist/TiyaTube-Windows-x64.zip
+            dist/SHA256SUMS.txt
+            RELEASE_NOTES.md
           if-no-files-found: error

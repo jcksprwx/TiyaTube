@@ -1,4 +1,4 @@
-# Contributing to Stream Tube
+# Contributing to TiyaTube
 
 Thanks for wanting to help. Bug fixes, small improvements and translations are
 always welcome. For anything bigger, please open an issue first so we can agree

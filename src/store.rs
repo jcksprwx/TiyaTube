@@ -12,6 +12,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const DEFAULT_UP_NEXT_THUMBNAIL_WIDTH: u32 = 168;
 pub const UP_NEXT_THUMBNAIL_SIZES: &[(u32, &str)] = &[(128, "Small"), (DEFAULT_UP_NEXT_THUMBNAIL_WIDTH, "Medium"), (208, "Large")];
+pub const DEFAULT_MAX_PLAYER_WINDOWS: u32 = 3;
+pub const MIN_PLAYER_WINDOWS: u32 = 1;
+pub const HARD_MAX_PLAYER_WINDOWS: u32 = 6;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -100,6 +103,8 @@ pub struct Settings {
     pub ui_scale: f32,
     pub density: String,
     pub thumb_radius: f32,
+    pub card_radius: f32,
+    pub sidebar_width: f32,
     pub caption_size: u32,
     pub caption_background: bool,
     /// "sans", "serif", "mono" or "casual"
@@ -157,6 +162,12 @@ pub struct Settings {
     pub eq_preset: String,
     /// keep the tab bar visible even when only one tab is open
     pub always_show_tab_bar: bool,
+    /// maximum independent native player windows allowed at once (default: 3, hard limit: 6)
+    pub max_player_windows: u32,
+    /// open newly spawned independent player windows always-on-top by default
+    pub player_window_always_on_top: bool,
+    /// show lightweight CPU/GPU/memory monitor inside independent player windows
+    pub monitor_session_resources: bool,
 }
 
 impl Default for Settings {
@@ -238,7 +249,7 @@ impl Default for Settings {
             eq_preset: "flat".into(),
             always_show_tab_bar: false,
             download_dir: dirs::download_dir()
-                .map(|d| d.join("Stream Tube").to_string_lossy().into_owned())
+                .map(|d| d.join("TiyaTube").to_string_lossy().into_owned())
                 .unwrap_or_default(),
             download_dir_chosen: false,
             download_format: "1080".into(),
@@ -247,6 +258,8 @@ impl Default for Settings {
             ui_scale: 1.0,
             density: "default".into(),
             thumb_radius: 12.0,
+            card_radius: 12.0,
+            sidebar_width: 232.0,
             caption_size: 40,
             caption_background: true,
             caption_font: "sans".into(),
@@ -278,6 +291,9 @@ impl Default for Settings {
             double_click_fullscreen: true,
             original_audio: true,
             hover_preview: true,
+            max_player_windows: DEFAULT_MAX_PLAYER_WINDOWS,
+            player_window_always_on_top: false,
+            monitor_session_resources: true,
         }
     }
 }
@@ -366,6 +382,18 @@ fn normalize_settings(s: &mut Settings) {
     if s.ui_scale == 0.0 {
         s.ui_scale = 1.0;
     }
+    if s.sidebar_width <= 0.0 {
+        s.sidebar_width = 232.0;
+    } else {
+        s.sidebar_width = s.sidebar_width.clamp(180.0, 320.0);
+    }
+    s.card_radius = s.card_radius.clamp(0.0, 24.0);
+    s.thumb_radius = s.thumb_radius.clamp(0.0, 24.0);
+    if s.max_player_windows == 0 {
+        s.max_player_windows = DEFAULT_MAX_PLAYER_WINDOWS;
+    } else {
+        s.max_player_windows = s.max_player_windows.clamp(MIN_PLAYER_WINDOWS, HARD_MAX_PLAYER_WINDOWS);
+    }
 }
 
 pub fn settings_snapshot() -> Arc<Settings> {
@@ -386,6 +414,7 @@ pub fn update_settings(f: impl FnOnce(&mut Settings)) {
     let _w = WRITE.lock();
     let mut s = (*settings_snapshot()).clone();
     f(&mut s);
+    normalize_settings(&mut s);
     let _ = write_settings_file(&s);
     let _ = save_setting_json("settings", &s);
     let mut current = settings_lock().write();
@@ -425,11 +454,50 @@ fn make_private(dir: &std::path::Path) {
 #[cfg(not(unix))]
 fn make_private(_dir: &std::path::Path) {}
 
+/// Copies legacy Stream Tube (or Ferrotube) profile files into `dest` without modifying or deleting the source directory.
+fn migrate_legacy_profile(src: &std::path::Path, dest: &std::path::Path) {
+    if !src.is_dir() || dest.join("tiyatube.db").exists() {
+        return;
+    }
+    fn copy_tree(from: &std::path::Path, to: &std::path::Path, root: bool) {
+        let Ok(entries) = std::fs::read_dir(from) else { return };
+        let _ = std::fs::create_dir_all(to);
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if path.is_dir() {
+                copy_tree(&path, &to.join(&name), false);
+            } else if path.is_file() {
+                let target_name = if root {
+                    match name_str.as_ref() {
+                        "streamtube.db" | "ferrotube.db" => "tiyatube.db",
+                        "streamtube.db-wal" | "ferrotube.db-wal" => "tiyatube.db-wal",
+                        "streamtube.db-shm" | "ferrotube.db-shm" => "tiyatube.db-shm",
+                        "streamtube.db.bak" | "ferrotube.db.bak" => "tiyatube.db.bak",
+                        other => other,
+                    }
+                } else {
+                    name_str.as_ref()
+                };
+                let dst = to.join(target_name);
+                if !dst.exists() {
+                    let _ = std::fs::copy(&path, &dst);
+                }
+            }
+        }
+    }
+    copy_tree(src, dest, true);
+}
+
 pub fn data_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
         // a separate profile (portable use, clean test runs)
-        if let Some(d) = std::env::var_os("STREAMTUBE_DATA_DIR").filter(|d| !d.is_empty()) {
+        if let Some(d) = std::env::var_os("TIYATUBE_DATA_DIR")
+            .or_else(|| std::env::var_os("STREAMTUBE_DATA_DIR"))
+            .filter(|d| !d.is_empty())
+        {
             let d = PathBuf::from(d);
             let _ = std::fs::create_dir_all(&d);
             make_private(&d);
@@ -438,30 +506,31 @@ pub fn data_dir() -> PathBuf {
         // tests never touch the real profile
         #[cfg(test)]
         {
-            let d = std::env::temp_dir().join(format!("streamtube-test-{}", std::process::id()));
+            let d = std::env::temp_dir().join(format!("tiyatube-test-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&d);
             return d;
         }
         let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
-        let d = base.join("StreamTube");
-        // carry over data from the app's previous name
-        let old = base.join("Ferrotube");
-        if !d.exists() && old.exists() {
-            let _ = std::fs::rename(&old, &d);
-        }
+        let d = base.join("TiyaTube");
         let _ = std::fs::create_dir_all(&d);
         make_private(&d);
+        // Safe non-destructive migration from previous Stream Tube / Ferrotube data:
+        // copy into %APPDATA%\TiyaTube without modifying or deleting the original data.
+        if !d.join("tiyatube.db").exists() {
+            let legacy_streamtube = base.join("StreamTube");
+            let legacy_ferrotube = base.join("Ferrotube");
+            if legacy_streamtube.is_dir() {
+                migrate_legacy_profile(&legacy_streamtube, &d);
+            } else if legacy_ferrotube.is_dir() {
+                migrate_legacy_profile(&legacy_ferrotube, &d);
+            }
+        }
         // A -wal/-shm left without its database belongs to some other copy of it;
         // SQLite would replay it onto whatever database is put there next and
         // damage it, so drop it before anything opens the database.
-        if !d.join("streamtube.db").exists() {
-            let _ = std::fs::remove_file(d.join("streamtube.db-wal"));
-            let _ = std::fs::remove_file(d.join("streamtube.db-shm"));
-        }
-        if !d.join("streamtube.db").exists() && d.join("ferrotube.db").exists() {
-            for ext in ["", "-wal", "-shm"] {
-                let _ = std::fs::rename(d.join(format!("ferrotube.db{ext}")), d.join(format!("streamtube.db{ext}")));
-            }
+        if !d.join("tiyatube.db").exists() {
+            let _ = std::fs::remove_file(d.join("tiyatube.db-wal"));
+            let _ = std::fs::remove_file(d.join("tiyatube.db-shm"));
         }
         d
     })
@@ -492,14 +561,14 @@ fn open_checked(path: &std::path::Path) -> Connection {
     // Another copy of the app has the database open: moving the file away under it
     // would split its writes from ours. Repair at the next start instead.
     if crate::links::other_instance_running() {
-        eprintln!("streamtube: the database failed its check; it is repaired when no other copy is running");
+        eprintln!("tiyatube: the database failed its check; it is repaired when no other copy is running");
         return conn;
     }
-    eprintln!("streamtube: the database failed its check, rebuilding it");
+    eprintln!("tiyatube: the database failed its check, rebuilding it");
     let fresh = path.with_extension("db.rebuild");
     let _ = std::fs::remove_file(&fresh);
     if let Err(e) = rebuild_into(&conn, &fresh) {
-        eprintln!("streamtube: couldn't rebuild the database: {e}");
+        eprintln!("tiyatube: couldn't rebuild the database: {e}");
         let _ = std::fs::remove_file(&fresh);
         return conn;
     }
@@ -508,7 +577,7 @@ fn open_checked(path: &std::path::Path) -> Connection {
     let damaged = path.with_extension(format!("db.damaged-{stamp}"));
     let side = |base: &std::path::Path, ext: &str| PathBuf::from(format!("{}{ext}", base.display()));
     let reopen = |why: &str| {
-        eprintln!("streamtube: {why}; keeping the database as it is");
+        eprintln!("tiyatube: {why}; keeping the database as it is");
         Connection::open(path).expect("open db")
     };
     if std::fs::rename(path, &damaged).is_err() {
@@ -553,6 +622,7 @@ fn check_says_damaged(result: rusqlite::Result<String>) -> bool {
 fn rebuild_into(old: &Connection, fresh: &std::path::Path) -> Result<()> {
     let new = Connection::open(fresh)?;
     new.execute_batch(TABLES)?;
+    run_migrations(&new)?;
     let tables: Vec<String> = {
         let mut st = new.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")?;
         st.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect()
@@ -603,14 +673,104 @@ fn rebuild_into(old: &Connection, fresh: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
+const SCHEMA_VERSION: i64 = 2;
+
+const MIGRATION_V2: &str = "
+    CREATE TABLE IF NOT EXISTS local_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        path_key TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        recursive INTEGER NOT NULL DEFAULT 1,
+        added_at INTEGER NOT NULL,
+        last_scanned_at INTEGER NOT NULL DEFAULT 0,
+        file_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ok'
+    );
+    CREATE TABLE IF NOT EXISTS local_media (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        path_key TEXT NOT NULL UNIQUE,
+        folder_id INTEGER,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL DEFAULT '',
+        album TEXT NOT NULL DEFAULT '',
+        container TEXT NOT NULL DEFAULT '',
+        duration_secs REAL NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        video_codec TEXT NOT NULL DEFAULT '',
+        audio_codec TEXT NOT NULL DEFAULT '',
+        bitrate INTEGER NOT NULL DEFAULT 0,
+        file_size INTEGER NOT NULL DEFAULT 0,
+        modified_at INTEGER NOT NULL DEFAULT 0,
+        thumb_path TEXT NOT NULL DEFAULT '',
+        added_at INTEGER NOT NULL,
+        last_played_at INTEGER NOT NULL DEFAULT 0,
+        progress_secs REAL NOT NULL DEFAULT 0,
+        play_count INTEGER NOT NULL DEFAULT 0,
+        favorite INTEGER NOT NULL DEFAULT 0,
+        missing INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS local_media_playlists (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS local_media_playlist_items (
+        playlist_id INTEGER NOT NULL,
+        media_id INTEGER NOT NULL,
+        position INTEGER NOT NULL,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY(playlist_id, media_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_local_media_folder ON local_media(folder_id);
+    CREATE INDEX IF NOT EXISTS idx_local_media_played ON local_media(last_played_at);
+    CREATE INDEX IF NOT EXISTS idx_local_media_fav ON local_media(favorite);
+    CREATE INDEX IF NOT EXISTS idx_local_media_kind ON local_media(kind);
+";
+
+fn run_migrations(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL);",
+    )?;
+    let mut ver: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0);
+    let ts = crate::api::json::now();
+    if ver < 1 {
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (1, 'baseline', ?1)",
+            [ts],
+        )?;
+        conn.execute_batch("PRAGMA user_version = 1;")?;
+        ver = 1;
+    }
+    if ver < 2 {
+        conn.execute_batch(MIGRATION_V2)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (2, 'local_media_library', ?1)",
+            [ts],
+        )?;
+        conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn init_migrations_for_test(conn: &Connection) {
+    conn.execute_batch(TABLES).expect("init baseline tables");
+    run_migrations(conn).expect("run migrations");
+}
+
 fn db() -> &'static Mutex<Connection> {
     static DB: OnceLock<Mutex<Connection>> = OnceLock::new();
     DB.get_or_init(|| {
-        let conn = open_checked(&data_dir().join("streamtube.db"));
+        let conn = open_checked(&data_dir().join("tiyatube.db"));
         // WAL mode is crash-safe with synchronous=NORMAL and avoids an fsync
         // on every 5-second playback progress save.
         conn.execute_batch(&format!("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; {TABLES}"))
-        .expect("init db");
+            .expect("init db");
+        run_migrations(&conn).expect("run db migrations");
         // built-in playlists
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM playlists WHERE protected=1", [], |r| r.get(0))
@@ -622,6 +782,11 @@ fn db() -> &'static Mutex<Connection> {
         }
         Mutex::new(conn)
     })
+}
+
+pub(crate) fn with_db<T>(f: impl FnOnce(&Connection) -> T) -> T {
+    let conn = db().lock();
+    f(&conn)
 }
 
 pub fn init() {
@@ -809,7 +974,7 @@ pub fn history_add(v: &VideoItem) {
         Ok(())
     })();
     if let Err(error) = result {
-        eprintln!("streamtube: could not save watch history: {error}");
+        eprintln!("tiyatube: could not save watch history: {error}");
     }
 }
 
@@ -836,7 +1001,7 @@ pub fn history_progress(video_id: &str, progress: f64, duration: f64) {
         Ok(())
     })();
     if let Err(error) = result {
-        eprintln!("streamtube: could not save playback position: {error}");
+        eprintln!("tiyatube: could not save playback position: {error}");
     }
 }
 
@@ -991,7 +1156,7 @@ fn merge_remote_history(
 
 pub fn history_remove(video_id: &str) {
     if let Err(error) = try_history_remove(video_id) {
-        eprintln!("streamtube: could not remove watch history: {error}");
+        eprintln!("tiyatube: could not remove watch history: {error}");
     }
 }
 
@@ -1023,7 +1188,7 @@ pub fn history_clear() {
         Ok(())
     })();
     if let Err(error) = result {
-        eprintln!("streamtube: could not clear watch history: {error}");
+        eprintln!("tiyatube: could not clear watch history: {error}");
     }
 }
 
@@ -1404,7 +1569,7 @@ mod settings_tests {
         let dir = std::env::temp_dir().join(format!("st-rebuild-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("streamtube.db");
+        let path = dir.join("tiyatube.db");
         {
             let c = Connection::open(&path).unwrap();
             c.execute_batch(TABLES).unwrap();
@@ -1451,9 +1616,9 @@ mod settings_tests {
         let live = dir.join("live");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&live).unwrap();
-        let path = dir.join("streamtube.db");
+        let path = dir.join("tiyatube.db");
         {
-            let c = Connection::open(live.join("streamtube.db")).unwrap();
+            let c = Connection::open(live.join("tiyatube.db")).unwrap();
             c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;").unwrap();
             c.execute_batch(TABLES).unwrap();
             c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
@@ -1466,7 +1631,7 @@ mod settings_tests {
             }
             // copy the files as they are on disk while the connection still has them open
             for ext in ["", "-wal"] {
-                std::fs::copy(live.join(format!("streamtube.db{ext}")), dir.join(format!("streamtube.db{ext}"))).unwrap();
+                std::fs::copy(live.join(format!("tiyatube.db{ext}")), dir.join(format!("tiyatube.db{ext}"))).unwrap();
             }
         }
         {
@@ -1475,7 +1640,24 @@ mod settings_tests {
             f.seek(SeekFrom::Start(4096 * 6)).unwrap();
             f.write_all(&[0xAB; 64]).unwrap();
         }
-        assert!(dir.join("streamtube.db-wal").exists());
+        assert!(dir.join("tiyatube.db-wal").exists());
+
+        let legacy = std::env::temp_dir().join(format!("tiyatube-mig-src-{}", std::process::id()));
+        let migrated = std::env::temp_dir().join(format!("tiyatube-mig-dst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&legacy);
+        let _ = std::fs::remove_dir_all(&migrated);
+        std::fs::create_dir_all(legacy.join("cache")).unwrap();
+        std::fs::write(legacy.join("streamtube.db"), b"sqlite-bytes").unwrap();
+        std::fs::write(legacy.join("settings.json"), b"{\"dark\":true}").unwrap();
+        std::fs::write(legacy.join("cache").join("item.bin"), b"abc").unwrap();
+        migrate_legacy_profile(&legacy, &migrated);
+        assert_eq!(std::fs::read(migrated.join("tiyatube.db")).unwrap(), b"sqlite-bytes");
+        assert_eq!(std::fs::read(migrated.join("settings.json")).unwrap(), b"{\"dark\":true}");
+        assert_eq!(std::fs::read(migrated.join("cache").join("item.bin")).unwrap(), b"abc");
+        assert!(legacy.join("streamtube.db").exists(), "original Stream Tube data must not be deleted");
+        assert!(legacy.join("settings.json").exists(), "original Stream Tube settings must not be deleted");
+        let _ = std::fs::remove_dir_all(&legacy);
+        let _ = std::fs::remove_dir_all(&migrated);
         let c = open_checked(&path);
         let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
         assert_eq!(ok, "ok");
@@ -1508,5 +1690,25 @@ mod progress_queue_tests {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         assert_eq!(read(), Some(77.0));
+    }
+}
+
+#[cfg(test)]
+mod player_window_settings_tests {
+    use super::*;
+
+    #[test]
+    fn clamps_max_player_windows_to_sensible_bounds() {
+        let mut s = Settings::default();
+        assert_eq!(s.max_player_windows, DEFAULT_MAX_PLAYER_WINDOWS);
+        assert_eq!(DEFAULT_MAX_PLAYER_WINDOWS, 3);
+
+        s.max_player_windows = 0;
+        normalize_settings(&mut s);
+        assert_eq!(s.max_player_windows, DEFAULT_MAX_PLAYER_WINDOWS);
+
+        s.max_player_windows = 25;
+        normalize_settings(&mut s);
+        assert_eq!(s.max_player_windows, HARD_MAX_PLAYER_WINDOWS);
     }
 }

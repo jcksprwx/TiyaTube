@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.tiyatube.desktop</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>TiyaTube</name>
+  <summary>A fast, native YouTube desktop client</summary>
+  <description>
+    <p>
+      TiyaTube is a native desktop YouTube client built on Stream Tube. It plays
+      videos directly through libmpv without ads or a web browser, with SponsorBlock,
+      DeArrow, Return YouTube Dislike, local subscriptions, playlists and downloads.
+    </p>
+  </description>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Network</category>
+  </categories>
+  <launchable type="desktop-id">tiyatube.desktop</launchable>
+  <url type="homepage">https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop</url>
+  <url type="bugtracker">https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/issues</url>
+  <content_rating type="oars-1.1" />
+</component>

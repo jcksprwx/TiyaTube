@@ -3,7 +3,7 @@
 //! Hyprland's `inhibitingIdle` flag comes from the Wayland
 //! `zwp_idle_inhibit_manager_v1` protocol. GPUI's own idle guard uses the
 //! desktop portal's `Suspend` flag instead, which is not visible to
-//! Hyprland, so Stream Tube needs a surface inhibitor of its own.
+//! Hyprland, so TiyaTube needs a surface inhibitor of its own.
 
 use gpui_kit::{App, Global, Window};
 
@@ -135,7 +135,7 @@ fn apply(s: &mut IdleState) {
             Ok(w) => s.wayland = Some(w),
             Err(e) => {
                 s.failed = true;
-                eprintln!("streamtube: idle inhibit unavailable: {e}");
+                eprintln!("tiyatube: idle inhibit unavailable: {e}");
                 return;
             }
         }
@@ -145,7 +145,7 @@ fn apply(s: &mut IdleState) {
         Ok(g) => s.guard = Some(g),
         Err(e) => {
             s.failed = true;
-            eprintln!("streamtube: idle inhibit unavailable: {e}");
+            eprintln!("tiyatube: idle inhibit unavailable: {e}");
         }
     }
 }

@@ -1,101 +1,114 @@
-"""Generates the app icon in every accent colour.
-
-    python tools/accent_icons.py
-
-Writes assets/accent/<rrggbb>.ico (Windows: window, taskbar, shortcuts) and
-assets/accent/<rrggbb>.png (Linux menu icon). The gradient
-math matches `accent_stops` in src/ui/mod.rs, so the in-app logo looks the same.
-"""
+#!/usr/bin/env python3
+# Generate accent-tinted PNG and ICO variants of the TiyaTube app icon.
+# Mirrors src/ui/app_icon.rs::accent_stops + logo_svg.
+from pathlib import Path
+from PIL import Image
 import colorsys
-import os
-from PIL import Image, ImageDraw
+import io
+import math
+import struct
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets" / "accent"
 
 ACCENTS = [0xFF0033, 0xF0307E, 0xAB47BC, 0x3EA6FF, 0x00BFA5, 0x2BA640, 0xFFA000]
-BRAND = 0xF0307E
-OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "accent")
-S = 1024  # drawn large, scaled down for smooth edges
+BRAND = 0xFF0033
+SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
 
 
-def rgb(c):
-    return ((c >> 16) & 255, (c >> 8) & 255, c & 255)
+def shift(hex_c: int, dh: float, s_mul: float, v_mul: float) -> int:
+    r, g, b = ((hex_c >> 16) & 0xFF) / 255, ((hex_c >> 8) & 0xFF) / 255, (hex_c & 0xFF) / 255
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    r, g, b = colorsys.hsv_to_rgb((h + dh / 360) % 1.0, min(1.0, s * s_mul), min(1.0, v * v_mul))
+    return (round(r * 255) << 16) | (round(g * 255) << 8) | round(b * 255)
 
 
-def hsl_shift(c, dh, sk, lk):
-    r, g, b = (x / 255 for x in rgb(c))
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
-    h = (h + dh / 360.0) % 1.0
-    s = max(0.0, min(1.0, s * sk))
-    l = max(0.0, min(1.0, l * lk))
-    r, g, b = colorsys.hls_to_rgb(h, l, s)
-    return (round(r * 255), round(g * 255), round(b * 255))
-
-
-def stops(accent):
+def stops(accent: int) -> tuple[int, int, int]:
     if accent == BRAND:
-        return [rgb(0xFF5A5F), rgb(0xF0307E), rgb(0x7A3CF5)]
-    return [hsl_shift(accent, -12, 1.0, 1.18), rgb(accent), hsl_shift(accent, 32, 0.95, 0.72)]
+        return (0xFF0033, 0xE11D48, 0x7A3CF5)
+    return (shift(accent, -12, 1.0, 1.18), accent, shift(accent, 32, 0.95, 0.72))
 
 
-def lerp(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+def rgb(hex_c: int) -> tuple[int, int, int]:
+    return (hex_c >> 16) & 0xFF, (hex_c >> 8) & 0xFF, hex_c & 0xFF
 
 
-def gradient(st):
-    # diagonal gradient, top-left to bottom-right, through three stops
-    img = Image.new("RGB", (S, S))
+def lerp(a: int, b: int, t: float) -> int:
+    return round(a + (b - a) * t)
+
+
+def point_in_tri(x: float, y: float, p0, p1, p2) -> bool:
+    def sign(a, b, c):
+        return (a[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (a[1] - c[1])
+    d1 = sign((x, y), p0, p1)
+    d2 = sign((x, y), p1, p2)
+    d3 = sign((x, y), p2, p0)
+    has_neg = (d1 < 0) or (d2 < 0) or (d3 < 0)
+    has_pos = (d1 > 0) or (d2 > 0) or (d3 > 0)
+    return not (has_neg and has_pos)
+
+
+def render(accent: int, size: int = 256) -> Image.Image:
+    c0, c1, c2 = map(rgb, stops(accent))
+    scale = size / 64.0
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     px = img.load()
-    for y in range(S):
-        for x in range(S):
-            t = (x + y) / (2 * (S - 1))
-            px[x, y] = lerp(st[0], st[1], t * 2) if t < 0.5 else lerp(st[1], st[2], (t - 0.5) * 2)
+    r_outer = 16.0
+    for py in range(size):
+        y = (py + 0.5) / scale
+        for pxx in range(size):
+            x = (pxx + 0.5) / scale
+            # rounded rect 2..62 with radius 16
+            dx = max(18.0 - x, 0.0, x - 46.0)
+            dy = max(18.0 - y, 0.0, y - 46.0)
+            dist = math.hypot(dx, dy) - r_outer
+            if dist > 0.6:
+                continue
+            alpha = max(0, min(255, round((0.6 - dist) / 1.2 * 255)))
+            t = max(0.0, min(1.0, ((x - 2.0) + (y - 2.0)) / 120.0))
+            if t < 0.52:
+                u = t / 0.52
+                r, g, b = lerp(c0[0], c1[0], u), lerp(c0[1], c1[1], u), lerp(c0[2], c1[2], u)
+            else:
+                u = (t - 0.52) / 0.48
+                r, g, b = lerp(c1[0], c2[0], u), lerp(c1[1], c2[1], u), lerp(c1[2], c2[2], u)
+            # crossbar 16..48, y 15..19.5
+            in_bar = 16.0 <= x <= 48.0 and 15.0 <= y <= 19.5
+            # play triangle
+            in_tri = point_in_tri(x, y, (23.0, 22.5), (46.5, 35.5), (23.0, 48.5))
+            if in_bar or in_tri:
+                px[pxx, py] = (255, 255, 255, alpha)
+            else:
+                px[pxx, py] = (r, g, b, alpha)
     return img
 
 
-def logo(accent):
-    k = S / 64
-    base = gradient(stops(accent))
-    mask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([2 * k, 2 * k, 62 * k, 62 * k], radius=17 * k, fill=255)
-    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    out.paste(base, (0, 0), mask)
-    # gloss on the upper half
-    gloss = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(gloss)
-    for y in range(int(2 * k), int(32 * k)):
-        a = int(255 * 0.28 * (1 - (y - 2 * k) / (30 * k)))
-        gd.line([(0, y), (S, y)], fill=(255, 255, 255, a))
-    gmask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(gmask).rounded_rectangle([2 * k, 2 * k, 62 * k, 62 * k], radius=17 * k, fill=255)
-    out.alpha_composite(Image.composite(gloss, Image.new("RGBA", (S, S), (0, 0, 0, 0)), gmask))
-    d = ImageDraw.Draw(out)
-    w = int(3.6 * k)
-    for (x1, x2, y, op) in [(11, 21, 24, 0.65), (8, 22, 32, 0.9), (11, 21, 40, 0.65)]:
-        layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-        ld = ImageDraw.Draw(layer)
-        ld.line([(x1 * k, y * k), (x2 * k, y * k)], fill=(255, 255, 255, int(255 * op)), width=w)
-        r = w / 2
-        for cx in (x1 * k, x2 * k):
-            ld.ellipse([cx - r, y * k - r, cx + r, y * k + r], fill=(255, 255, 255, int(255 * op)))
-        out.alpha_composite(layer)
-    tri = [(29 * k, 19.5 * k), (48.5 * k, 32 * k), (29 * k, 44.5 * k)]
-    d.polygon(tri, fill=(255, 255, 255, 255))
-    d.line(tri + [tri[0]], fill=(255, 255, 255, 255), width=int(5 * k), joint="curve")
-    for (x, y) in tri:
-        r = 2.5 * k
-        d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, 255))
-    return out
+def write_ico(img: Image.Image, path: Path) -> None:
+    frames = []
+    for s in SIZES:
+        buf = io.BytesIO()
+        img.resize((s, s), Image.Resampling.LANCZOS).save(buf, format="PNG")
+        frames.append((s, buf.getvalue()))
+    header = struct.pack("<HHH", 0, 1, len(frames))
+    offset = 6 + 16 * len(frames)
+    entries = bytearray()
+    for s, data in frames:
+        w = 0 if s >= 256 else s
+        entries += struct.pack("<BBBBHHII", w, w, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    path.write_bytes(header + entries + b"".join(d for _, d in frames))
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    for a in ACCENTS:
-        img = logo(a)
-        name = f"{a:06x}"
-        img.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, name + ".png"))
-        img.resize((256, 256), Image.LANCZOS).save(
-            os.path.join(OUT, name + ".ico"), sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)]
-        )
-        print("wrote", name)
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for accent in ACCENTS:
+        img = render(accent, 256)
+        name = f"{accent:06x}"
+        img.save(OUT / f"{name}.png")
+        write_ico(img, OUT / f"{name}.ico")
+        if accent == BRAND:
+            img.save(ROOT / "assets" / "logo.png")
+            write_ico(img, ROOT / "assets" / "tiyatube.ico")
 
 
 if __name__ == "__main__":

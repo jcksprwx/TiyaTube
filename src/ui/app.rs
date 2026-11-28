@@ -20,6 +20,7 @@ pub enum Route {
     Channels,
     History,
     Library,
+    LocalMedia,
     LocalPlaylist(i64),
     Playlist(String),
     Search(String),
@@ -39,6 +40,7 @@ impl Route {
             Route::Channels => t("Channels").into(),
             Route::History => t("History").into(),
             Route::Library => t("Playlists").into(),
+            Route::LocalMedia => t("Local media").into(),
             Route::LocalPlaylist(_) | Route::Playlist(_) => t("Playlist").into(),
             Route::Search(q) => q.clone(),
             Route::Channel(_) => t("Channel").into(),
@@ -123,7 +125,7 @@ mod shortcut_tests {
     }
 }
 
-/// The page a YouTube (or `streamtube:`) link opens, if it's one we understand.
+/// The page a YouTube (or `tiyatube:` / `streamtube:`) link opens, if it's one we understand.
 pub fn route_from_link(arg: &str) -> Option<Route> {
     let arg = crate::links::normalize(arg);
     let search_arg = arg
@@ -178,7 +180,7 @@ mod link_tests {
 
     #[test]
     fn links_keep_time_and_playlist() {
-        let r = route_from_link("streamtube://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ%26t%3D1m30s%26list%3DPL123");
+        let r = route_from_link("tiyatube://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ%26t%3D1m30s%26list%3DPL123");
         assert!(matches!(r, Some(Route::Watch { ref id, playlist: Some(ref l), start: Some(s) }) if id == "dQw4w9WgXcQ" && l == "PL123" && s == 90.0), "{r:?}");
         let r = route_from_link("https://youtu.be/dQw4w9WgXcQ?t=42");
         assert!(matches!(r, Some(Route::Watch { start: Some(s), playlist: None, .. }) if s == 42.0), "{r:?}");
@@ -593,7 +595,7 @@ mod tab_playback_smoke {
     #[::core::prelude::v1::test]
     #[ignore = "starts native windows and plays public YouTube videos"]
     fn tabs_keep_playing_and_pip_stays_with_its_tab() {
-        assert!(std::env::var_os("STREAMTUBE_DATA_DIR").is_some(), "use a dedicated test profile");
+        assert!(std::env::var_os("TIYATUBE_DATA_DIR").or_else(|| std::env::var_os("STREAMTUBE_DATA_DIR")).is_some(), "use a dedicated test profile");
         crate::store::init();
         crate::store::update_settings(|s| {
             s.independent_tab_playback = true;
@@ -825,6 +827,7 @@ pub struct AppView {
     subs_expanded: bool,
     /// downloads dropdown under the topbar button
     dl_panel: bool,
+    show_splash: bool,
     _subs: Vec<Subscription>,
     had_video: bool,
 }
@@ -997,6 +1000,14 @@ impl AppView {
         }).detach();
         crate::perf::mark("start page");
         crate::updater::check_on_startup(cx);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(750)).await;
+            let _ = this.update(cx, |a, cx| {
+                a.show_splash = false;
+                cx.notify();
+            });
+        })
+        .detach();
         if let Route::Search(q) = &start {
             let q = q.clone();
             search.update(cx, |st, cx| st.set_value(q, window, cx));
@@ -1078,6 +1089,7 @@ impl AppView {
             drawer_open: false,
             subs_expanded: false,
             dl_panel: false,
+            show_splash: true,
             space_down: false,
             _subs: subs,
         }
@@ -1345,7 +1357,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("Videos you watch in Stream Tube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
+                                .child(t("Videos you watch in TiyaTube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
                         )
                         .child(
                             div()
@@ -1581,7 +1593,7 @@ impl AppView {
             self.history.remove(0);
         }
         self.forward.clear();
-        window.set_window_title(&format!("{} - Stream Tube", self.route.title()));
+        window.set_window_title(&format!("{} - TiyaTube", self.route.title()));
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -1683,7 +1695,7 @@ impl AppView {
         if cx.global::<UiState>().fullscreen && !matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
             exit_fullscreen(window, cx);
         }
-        window.set_window_title(&format!("{} - Stream Tube", self.route.title()));
+        window.set_window_title(&format!("{} - TiyaTube", self.route.title()));
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -1753,10 +1765,10 @@ impl AppView {
     /// A short name for a tab's page.
     fn tab_label(route: &Route, cx: &App) -> String {
         match route {
-            Route::Watch { id, .. } => {
-                let p = player(cx).read(cx);
-                p.video.as_ref().filter(|v| &v.id == id && !v.title.is_empty()).map(|v| v.title.clone()).unwrap_or_else(|| t("Video").into())
-            }
+            Route::Watch { id, .. } => tab_players(cx)
+                .into_iter()
+                .find_map(|e| e.read(cx).video.as_ref().filter(|v| &v.id == id && !v.title.is_empty()).map(|v| v.title.clone()))
+                .unwrap_or_else(|| t("Video").into()),
             Route::Channel(id) => store::subscriptions().into_iter().find(|s| &s.channel_id == id).map(|s| s.name).unwrap_or_else(|| t("Channel").into()),
             r => r.title(),
         }
@@ -1769,6 +1781,7 @@ impl AppView {
             Route::Subscriptions | Route::Channels => "tv",
             Route::History => "history",
             Route::Library | Route::LocalPlaylist(_) | Route::Playlist(_) => "list-video",
+            Route::LocalMedia => "film",
             Route::Search(_) => "search",
             Route::Channel(_) => "circle-user",
             Route::Watch { .. } => "play",
@@ -1958,7 +1971,7 @@ impl AppView {
                     self.page = build_page(&self.route.clone(), window, cx);
                 }
             }
-            window.set_window_title(&format!("{} - Stream Tube", self.route.title()));
+            window.set_window_title(&format!("{} - TiyaTube", self.route.title()));
             cx.notify();
         }
     }
@@ -1972,7 +1985,7 @@ impl AppView {
             if cx.global::<UiState>().fullscreen && !matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
                 toggle_fullscreen(window, cx);
             }
-            window.set_window_title(&format!("{} - Stream Tube", self.route.title()));
+            window.set_window_title(&format!("{} - TiyaTube", self.route.title()));
             cx.notify();
         }
     }
@@ -2179,7 +2192,11 @@ impl AppView {
             let title = if j.video.title.is_empty() { j.video.id.clone() } else { j.video.title.clone() };
             let (line, color, running) = match &j.status {
                 JobStatus::Queued => (t("Waiting…").to_string(), p.text2, true),
-                JobStatus::Running => (format!("{:.0}%{}", j.progress * 100.0, j.detail.split("at").nth(1).map(|s| format!(", {}", s.trim())).unwrap_or_default()), p.text2, true),
+                JobStatus::Running => (
+                    if j.detail.is_empty() { format!("{:.0}%", j.progress * 100.0) } else { j.detail.clone() },
+                    p.text2,
+                    true,
+                ),
                 JobStatus::Done(path) => (
                     std::fs::metadata(path).map(|m| tf!("{0} MB, {1}", format_args!("{:.1}", m.len() as f64 / 1e6), j.format)).unwrap_or_else(|_| t("File missing").into()),
                     p.text2,
@@ -2352,6 +2369,10 @@ impl AppView {
             && self.dialog.is_none()
             && cx.global::<OpenMenu>().0.is_none()
         {
+            if self.main_view.update(cx, |v, cx| v.close_menu(cx)) {
+                cx.stop_propagation();
+                return;
+            }
             exit_fullscreen(window, cx);
             cx.stop_propagation();
         }
@@ -2372,42 +2393,20 @@ impl AppView {
     }
 
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::shortcuts::{ShortcutAction, ShortcutCategory};
+        if self.show_splash {
+            self.show_splash = false;
+            cx.notify();
+        }
+        if crate::shortcuts::is_capturing() {
+            return;
+        }
         let search_focused = self.search.read(cx).focus_handle(cx).is_focused(window);
         let dialog_focused = self.dialog_input.read(cx).focus_handle(cx).is_focused(window);
         let k = shortcut_key(&ev.keystroke.key);
         let m = &ev.keystroke.modifiers;
-        if k == "f5" || (m.control && k == "r" && !search_focused && !dialog_focused) {
-            self.refresh(window, cx);
+        if m.platform {
             return;
-        }
-        // tabs: Ctrl+T new, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab next / previous, Ctrl+1..9 pick
-        if m.control && !m.alt {
-            match k {
-                "t" if !m.shift => {
-                    self.new_tab(Route::Home, true, window, cx);
-                    return;
-                }
-                "w" if !m.shift && self.tabs.len() > 1 => {
-                    self.close_tab(self.active_tab, window, cx);
-                    return;
-                }
-                "tab" => {
-                    self.cycle_tab(if m.shift { -1 } else { 1 }, window, cx);
-                    return;
-                }
-                "pageup" | "pagedown" if self.tabs.len() > 1 => {
-                    self.cycle_tab(if k == "pageup" { -1 } else { 1 }, window, cx);
-                    return;
-                }
-                d if self.tabs.len() > 1 && matches!(d, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") => {
-                    let n: usize = d.parse().unwrap_or(1);
-                    // Ctrl+9 is the last tab, as in browsers
-                    let i = if n == 9 { self.tabs.len() - 1 } else { (n - 1).min(self.tabs.len() - 1) };
-                    self.switch_tab(i, window, cx);
-                    return;
-                }
-                _ => {}
-            }
         }
         if k == "escape" && self.dl_panel {
             self.dl_panel = false;
@@ -2457,35 +2456,18 @@ impl AppView {
             }
             return;
         }
-        if m.alt && k == "left" {
-            self.back(window, cx);
+        // typing in a text field (chat, filters, channel search, settings...) isn't a shortcut
+        if window.focused(cx).map(|f| f != self.focus).unwrap_or(false) {
             return;
         }
-        if m.alt && k == "right" {
-            self.forward(window, cx);
+        // Ctrl+1..9 tab switching
+        if m.control && !m.alt && !m.shift && self.tabs.len() > 1 && matches!(k, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") {
+            let n: usize = k.parse().unwrap_or(1);
+            let i = if n == 9 { self.tabs.len() - 1 } else { (n - 1).min(self.tabs.len() - 1) };
+            self.switch_tab(i, window, cx);
             return;
         }
-        if m.control && (k == "l" || k == "k") || k == "/" {
-            let fh = self.search.read(cx).focus_handle(cx);
-            window.focus(&fh, cx);
-            return;
-        }
-        // Ctrl+Left / Ctrl+Right: previous / next chapter (not while typing)
-        if m.control && !m.shift && (k == "left" || k == "right") && window.focused(cx).map(|f| f == self.focus).unwrap_or(true) {
-            let p = player(cx);
-            if p.read(cx).video.is_some() {
-                p.update(cx, |pl: &mut Player, cx| {
-                    if pl.seek_chapter(if k == "right" { 1 } else { -1 }) {
-                        cx.notify();
-                    }
-                });
-            }
-            return;
-        }
-        if m.control || m.platform || m.alt {
-            return;
-        }
-        if matches!(self.route, Route::Shorts(_)) {
+        if matches!(self.route, Route::Shorts(_)) && !m.control && !m.alt {
             if let Some(page) = self.page.clone().downcast::<shorts::ShortsPage>().ok() {
                 if k == "down" || k == "up" {
                     page.update(cx, |s, cx| s.step(if k == "down" { 1 } else { -1 }, cx));
@@ -2493,100 +2475,329 @@ impl AppView {
                 }
             }
         }
-        // typing in a text field (chat, filters, channel search...) isn't a shortcut
-        if window.focused(cx).map(|f| f != self.focus).unwrap_or(false) {
-            return;
-        }
-        // scrolling from the keyboard: PageUp/PageDown everywhere; the arrows,
-        // Home/End and Space too on pages without a big player (on the watch page
-        // they seek, change the volume and pause)
-        let watching = matches!(self.route, Route::Watch { .. } | Route::Shorts(_));
-        let scroll_key = matches!(k, "pageup" | "pagedown")
-            || (!watching && matches!(k, "up" | "down" | "home" | "end"))
-            || (!watching && k == "space" && player(cx).read(cx).video.is_none());
-        if scroll_key && crate::ui::widgets::scroll_page_key(k, m.shift, window) {
-            return;
-        }
+
         let p = player(cx);
-        if p.read(cx).video.is_none() {
-            return;
+        let has_video = p.read(cx).video.is_some();
+        let on_local_library = matches!(self.route, Route::LocalMedia);
+
+        let mut allowed = vec![ShortcutCategory::General, ShortcutCategory::MultiWindow];
+        if on_local_library {
+            allowed.push(ShortcutCategory::LocalLibrary);
         }
-        let step = store::settings_snapshot().seek_step;
-        let playback_key = match ev.keystroke.key_char.as_deref() {
-            Some(key @ ("-" | "+" | "<" | ">")) => key,
+        if has_video {
+            allowed.push(ShortcutCategory::Player);
+        }
+
+        // Scroll before player bindings on non-watch pages for PageUp/PageDown/Home/End/Up/Down
+        if !m.control && !m.alt {
+            let watching = matches!(self.route, Route::Watch { .. } | Route::Shorts(_));
+            let scroll_key = matches!(k, "pageup" | "pagedown")
+                || (!watching && matches!(k, "up" | "down" | "home" | "end"))
+                || (!watching && k == "space" && !has_video);
+            if scroll_key && crate::ui::widgets::scroll_page_key(k, m.shift, window) {
+                return;
+            }
+        }
+
+        let char_key = match ev.keystroke.key_char.as_deref() {
+            Some(c @ ("-" | "+" | "<" | ">")) => c,
             _ => k,
         };
-        let held = ev.is_held;
-        if k == "space" {
-            self.space_down = true;
-        }
-        let handled = p.update(cx, |pl: &mut Player, cx| {
-            let handled = match (playback_key, m.shift) {
-                ("space", _) => {
-                    // acted on at release (tap) or while held (2x)
-                    if held {
-                        pl.start_boost(cx);
-                        cx.notify();
-                    }
-                    true
+        let matched = crate::shortcuts::match_action(m.control, m.alt, m.shift, k, &allowed)
+            .or_else(|| (char_key != k).then(|| crate::shortcuts::match_action(m.control, m.alt, m.shift, char_key, &allowed)).flatten());
+
+        if let Some(action) = matched {
+            let held = ev.is_held;
+            match action {
+                ShortcutAction::Refresh => {
+                    self.refresh(window, cx);
+                    return;
                 }
+                ShortcutAction::NewTab => {
+                    self.new_tab(Route::Home, true, window, cx);
+                    return;
+                }
+                ShortcutAction::CloseTab => {
+                    if self.tabs.len() > 1 {
+                        self.close_tab(self.active_tab, window, cx);
+                    }
+                    return;
+                }
+                ShortcutAction::NextTab => {
+                    if self.tabs.len() > 1 {
+                        self.cycle_tab(1, window, cx);
+                    }
+                    return;
+                }
+                ShortcutAction::PrevTab => {
+                    if self.tabs.len() > 1 {
+                        self.cycle_tab(-1, window, cx);
+                    }
+                    return;
+                }
+                ShortcutAction::FocusSearch => {
+                    let fh = self.search.read(cx).focus_handle(cx);
+                    window.focus(&fh, cx);
+                    return;
+                }
+                ShortcutAction::NavBack => {
+                    self.back(window, cx);
+                    return;
+                }
+                ShortcutAction::NavForward => {
+                    self.forward(window, cx);
+                    return;
+                }
+                ShortcutAction::OpenHome => {
+                    self.go(Route::Home, window, cx);
+                    return;
+                }
+                ShortcutAction::OpenSettings => {
+                    self.go(Route::Settings, window, cx);
+                    return;
+                }
+                ShortcutAction::OpenDownloads => {
+                    self.go(Route::Downloads, window, cx);
+                    return;
+                }
+                ShortcutAction::OpenLocalLibrary => {
+                    self.go(Route::LocalMedia, window, cx);
+                    return;
+                }
+                ShortcutAction::ToggleFullscreen => {
+                    toggle_fullscreen(window, cx);
+                    return;
+                }
+                ShortcutAction::ToggleWindowedFullscreen => {
+                    toggle_windowed_fullscreen(window, cx);
+                    return;
+                }
+                ShortcutAction::ToggleTheater => {
+                    toggle_theater_mode(cx);
+                    return;
+                }
+                ShortcutAction::LocalPlay
+                | ShortcutAction::LocalFavourite
+                | ShortcutAction::LocalSearch
+                | ShortcutAction::LocalNext
+                | ShortcutAction::LocalPrev
+                | ShortcutAction::LocalPlayAll => {
+                    if let Ok(page) = self.page.clone().downcast::<local_library::LocalMediaPage>() {
+                        if page.update(cx, |p, cx| p.handle_shortcut(action, window, cx)) {
+                            return;
+                        }
+                    }
+                }
+                ShortcutAction::NewPlayerWindow => {
+                    let req = {
+                        let pl = player(cx).read(cx);
+                        if let Some(v) = pl.video.clone() {
+                            let start = (pl.time > 1.0 && !v.is_live).then_some(pl.time);
+                            if pl.queue.len() > 1 {
+                                crate::window_manager::OpenSessionRequest {
+                                    video: Some(v),
+                                    queue: pl.queue.clone(),
+                                    queue_pos: pl.queue_pos,
+                                    start_secs: start,
+                                    ..Default::default()
+                                }
+                            } else {
+                                crate::window_manager::OpenSessionRequest::for_video(v, start)
+                            }
+                        } else {
+                            crate::window_manager::OpenSessionRequest::empty()
+                        }
+                    };
+                    let _ = crate::window_manager::open_window(req, cx);
+                    return;
+                }
+                ShortcutAction::ClosePlayerWindow => {
+                    if !crate::window_manager::close_latest(cx) {
+                        if let Some(h) = crate::ui::pip::handle(cx) {
+                            let _ = h.update(cx, |_, w, cx| crate::ui::pip::close(w, cx));
+                        }
+                    }
+                    return;
+                }
+                ShortcutAction::SwitchWindowFocus => {
+                    let cur = window.window_handle();
+                    let wins = cx.windows();
+                    if let Some(pos) = wins.iter().position(|w| *w == cur) {
+                        let next = wins[(pos + 1) % wins.len()];
+                        if next != cur {
+                            let _ = next.update(cx, |_, w, _| w.activate_window());
+                        }
+                    }
+                    return;
+                }
+                ShortcutAction::ToggleAlwaysOnTop => {
+                    if crate::window_manager::toggle_always_on_top_for_window(window, cx).is_none() {
+                        static MAIN_TOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                        let next = !MAIN_TOP.load(std::sync::atomic::Ordering::SeqCst);
+                        MAIN_TOP.store(next, std::sync::atomic::Ordering::SeqCst);
+                        crate::window_manager::apply_native_always_on_top(window, next);
+                        toast(cx, t(if next { "Always-on-top enabled" } else { "Always-on-top disabled" }));
+                    }
+                    return;
+                }
+                ShortcutAction::NextVideo => {
+                    play_next(window, cx);
+                    return;
+                }
+                ShortcutAction::PrevVideo => {
+                    play_previous(window, cx);
+                    return;
+                }
+                ShortcutAction::ToggleMiniplayer => {
+                    if matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
+                        if self.history.is_empty() {
+                            self.go(Route::Home, window, cx);
+                        } else {
+                            self.back(window, cx);
+                        }
+                    } else if let Some(v) = p.read(cx).video.clone() {
+                        let route = if v.is_short && !store::settings_snapshot().shorts_in_player {
+                            Route::Shorts(Some(v.id))
+                        } else {
+                            Route::Watch { id: v.id, playlist: None, start: None }
+                        };
+                        self.go(route, window, cx);
+                    }
+                    return;
+                }
+                ShortcutAction::TogglePip => {
+                    if let Some(h) = crate::ui::pip::handle(cx) {
+                        let _ = h.update(cx, |_, w, cx| crate::ui::pip::close(w, cx));
+                    } else if has_video {
+                        exit_fullscreen(window, cx);
+                        crate::ui::pip::open(cx);
+                    }
+                    return;
+                }
+                player_action => {
+                    if !has_video {
+                        return;
+                    }
+                    let step = store::settings_snapshot().seek_step;
+                    if k == "space" {
+                        self.space_down = true;
+                    }
+                    p.update(cx, |pl: &mut Player, cx| {
+                        match player_action {
+                            ShortcutAction::PlayPause => {
+                                if k == "space" {
+                                    if held {
+                                        pl.start_boost(cx);
+                                    }
+                                } else if !held {
+                                    pl.toggle_pause(cx);
+                                }
+                            }
+                            ShortcutAction::SeekBack => {
+                                let before = pl.time;
+                                pl.seek_by(-step);
+                                pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
+                            }
+                            ShortcutAction::SeekForward => {
+                                let before = pl.time;
+                                pl.seek_by(step);
+                                pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
+                            }
+                            ShortcutAction::SeekBack10 => pl.seek_by(-10.0),
+                            ShortcutAction::SeekForward10 => pl.seek_by(10.0),
+                            ShortcutAction::SeekStart => pl.seek_to(0.0),
+                            ShortcutAction::SeekEnd => {
+                                let d = pl.duration;
+                                pl.seek_to((d - 1.0).max(0.0));
+                            }
+                            ShortcutAction::VolumeUp => {
+                                pl.set_volume(pl.volume + 5.0);
+                                pl.show_keyboard_feedback(KeyboardFeedback::Volume(pl.volume), cx);
+                            }
+                            ShortcutAction::VolumeDown => {
+                                pl.set_volume(pl.volume - 5.0);
+                                pl.show_keyboard_feedback(KeyboardFeedback::Volume(pl.volume), cx);
+                            }
+                            ShortcutAction::Mute => pl.toggle_mute(),
+                            ShortcutAction::SpeedDown => {
+                                pl.step_speed(false);
+                                crate::ui::toast(cx, tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
+                            }
+                            ShortcutAction::SpeedUp => {
+                                pl.step_speed(true);
+                                crate::ui::toast(cx, tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
+                            }
+                            ShortcutAction::FrameBack => {
+                                if pl.paused {
+                                    pl.frame_step(false);
+                                }
+                            }
+                            ShortcutAction::FrameForward => {
+                                if pl.paused {
+                                    pl.frame_step(true);
+                                }
+                            }
+                            ShortcutAction::PrevChapter => {
+                                pl.seek_chapter(-1);
+                            }
+                            ShortcutAction::NextChapter => {
+                                pl.seek_chapter(1);
+                            }
+                            ShortcutAction::ToggleCaptions => pl.toggle_captions(cx),
+                            ShortcutAction::ToggleAudioOnly => {
+                                let a = !pl.audio_only;
+                                pl.set_audio_only(a, cx);
+                            }
+                            ShortcutAction::CycleAspect => {
+                                let next = crate::player::aspect::next_mode(&store::settings_snapshot().aspect_mode);
+                                crate::player::view::set_aspect_mode(next, cx);
+                                crate::ui::toast(cx, tf!("Aspect ratio: {0}", t(crate::player::aspect::label(next))));
+                            }
+                            ShortcutAction::ToggleStats => pl.show_stats = !pl.show_stats,
+                            ShortcutAction::Screenshot => {
+                                pl.screenshot(cx);
+                                crate::ui::toast(cx, t("Screenshot saved"));
+                            }
+                            _ => {}
+                        }
+                        cx.notify();
+                    });
+                    return;
+                }
+            }
+        }
+
+        // Preserved secondary compatibility aliases when not shadowed by a custom binding
+        if m.control && !m.alt {
+            match k {
+                "r" if !m.shift => {
+                    self.refresh(window, cx);
+                    return;
+                }
+                "k" | "l" => {
+                    let fh = self.search.read(cx).focus_handle(cx);
+                    window.focus(&fh, cx);
+                    return;
+                }
+                "pageup" | "pagedown" if self.tabs.len() > 1 => {
+                    self.cycle_tab(if k == "pageup" { -1 } else { 1 }, window, cx);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if m.control || m.alt || !has_video {
+            return;
+        }
+        p.update(cx, |pl: &mut Player, cx| {
+            let handled = match (char_key, m.shift) {
                 ("k", false) => {
                     pl.toggle_pause(cx);
                     true
                 }
-                ("i", true) => {
-                    pl.show_stats = !pl.show_stats;
-                    cx.notify();
-                    true
-                }
-                ("j", false) => {
-                    pl.seek_by(-10.0);
-                    true
-                }
-                ("l", false) => {
-                    pl.seek_by(10.0);
-                    true
-                }
-                ("left" | "right", _) => {
-                    let before = pl.time;
-                    pl.seek_by(if k == "left" { -step } else { step });
-                    pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
-                    true
-                }
-                ("up" | "down", _) => {
-                    let delta = if k == "up" { 5.0 } else { -5.0 };
-                    pl.set_volume(pl.volume + delta);
-                    pl.show_keyboard_feedback(KeyboardFeedback::Volume(pl.volume), cx);
-                    true
-                }
-                ("m", false) => {
-                    pl.toggle_mute();
-                    true
-                }
-                ("c", false) => {
-                    pl.toggle_captions(cx);
-                    true
-                }
-                (",", false) if pl.paused => {
-                    pl.frame_step(false);
-                    true
-                }
-                (".", false) if pl.paused => {
-                    pl.frame_step(true);
-                    true
-                }
-                ("," | "." | "=", true) | ("<" | ">" | "-" | "+", _) => {
-                    pl.step_speed(matches!(playback_key, "." | "=" | ">" | "+"));
+                ("=" | "+" | "-", _) => {
+                    pl.step_speed(char_key != "-");
                     crate::ui::toast(cx, tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
-                    true
-                }
-                ("home", _) => {
-                    pl.seek_to(0.0);
-                    true
-                }
-                ("end", _) => {
-                    let d = pl.duration;
-                    pl.seek_to(d - 1.0);
                     true
                 }
                 (d, false) if d.len() == 1 && d.chars().all(|c| c.is_ascii_digit()) => {
@@ -2595,50 +2806,12 @@ impl AppView {
                     pl.seek_interactive(dur * n / 10.0);
                     true
                 }
-                ("a", false) => {
-                    let a = !pl.audio_only;
-                    pl.set_audio_only(a, cx);
-                    true
-                }
-                // aspect ratio: Original, Auto, Zoom to fill, Stretch, 21:9...
-                ("z", false) => {
-                    let next = crate::player::aspect::next_mode(&store::settings_snapshot().aspect_mode);
-                    crate::player::view::set_aspect_mode(next, cx);
-                    crate::ui::toast(cx, tf!("Aspect ratio: {0}", t(crate::player::aspect::label(next))));
-                    true
-                }
                 _ => false,
             };
-            cx.notify();
-            handled
-        });
-        if handled {
-            return;
-        }
-        match (k, m.shift) {
-            ("f", false) => toggle_fullscreen(window, cx),
-            ("'", _) => toggle_windowed_fullscreen(window, cx),
-            ("t", false) => toggle_theater_mode(cx),
-            ("i", false) => {
-                if matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
-                    if self.history.is_empty() {
-                        self.go(Route::Home, window, cx);
-                    } else {
-                        self.back(window, cx);
-                    }
-                } else if let Some(v) = p.read(cx).video.clone() {
-                    let route = if v.is_short && !store::settings_snapshot().shorts_in_player {
-                        Route::Shorts(Some(v.id))
-                    } else {
-                        Route::Watch { id: v.id, playlist: None, start: None }
-                    };
-                    self.go(route, window, cx);
-                }
+            if handled {
+                cx.notify();
             }
-            ("n", true) => play_next(window, cx),
-            ("p", true) => play_previous(window, cx),
-            _ => {}
-        }
+        });
     }
 
     // ───── chrome ─────
@@ -2712,7 +2885,7 @@ impl AppView {
                             .rounded_l_full()
                             .border_1()
                             .border_color(p.border)
-                            .bg(if p.dark { rgb(0x121212).into() } else { p.bg })
+                            .bg(p.surface)
                             .child(Input::new(&self.search).appearance(false).cleanable(true)),
                     )
                     .child(
@@ -2915,32 +3088,59 @@ impl AppView {
                     .id(id)
                     .flex()
                     .flex_col()
+                    .flex_none()
                     .items_center()
                     .gap_1p5()
-                    .py_3p5()
+                    .py_3()
                     .w_full()
                     .px_1()
-                    .rounded_xl()
+                    .rounded(px(p.card_radius.min(12.0)))
                     .cursor_pointer()
-                    .when(active, |d| d.bg(p.chip))
+                    .when(active, |d| d.bg(p.selection))
                     .hover(move |s| s.bg(p.hover))
                     .child(icon(ic).size_5().text_color(if active { p.accent } else { p.text }))
-                    .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(label))
+                    .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(t(label).to_string()))
                     .on_click(cx.listener(move |this, _, window, cx| this.go(r.clone(), window, cx)))
             };
+            let SidebarData { playlists, .. } = self.sidebar_data();
+            let account = self.yt_playlist_session.is_some();
+            let wl_route = if account {
+                Route::Playlist("WL".into())
+            } else {
+                playlists.iter().find(|pl| pl.name == "Watch later").map(|pl| Route::LocalPlaylist(pl.id)).unwrap_or(Route::Library)
+            };
+            let liked_route = if account {
+                Route::Playlist("LL".into())
+            } else {
+                playlists.iter().find(|pl| pl.name == "Favorites").map(|pl| Route::LocalPlaylist(pl.id)).unwrap_or(Route::Library)
+            };
             return div()
+                .id("sidebar-rail")
                 .flex()
                 .flex_col()
                 .flex_none()
                 .gap_1()
                 .w(px(COLLAPSED_SIDEBAR_WIDTH))
+                .h_full()
+                .bg(p.sidebar)
+                .border_r_1()
+                .border_color(p.border)
                 .px_1()
                 .pt_1()
+                .pb_4()
+                .overflow_y_scroll()
                 .child(rail("r-home", "house", "Home", Route::Home, route == Route::Home, cx))
                 .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
                 .child(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
-                .child(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, cx))
+                .when(!s.hide_explore, |d| d.child(rail("r-explore", "compass", "Explore", Route::Explore(1), matches!(route, Route::Explore(i) if i > 0), cx)))
+                .child(rail("r-music", "music", "Music", Route::Explore(0), route == Route::Explore(0), cx))
+                .child(rail("r-local-media", "film", "Local Library", Route::LocalMedia, route == Route::LocalMedia, cx))
+                .child(rail("r-hist", "history", "History", Route::History, route == Route::History, cx))
+                .child(rail("r-wl", "clock", "Watch Later", wl_route.clone(), route == wl_route, cx))
+                .child(rail("r-liked", "thumbs-up", "Liked Videos", liked_route.clone(), route == liked_route, cx))
                 .child(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                .child(rail("r-you", "list-video", "Playlists", Route::Library, route == Route::Library, cx))
+                .child(rail("r-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx))
                 .into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -2953,11 +3153,11 @@ impl AppView {
                 .gap_5()
                 .px_3()
                 .h(px(38.))
-                .rounded_lg()
+                .rounded(px(p.card_radius.min(10.0)))
                 .cursor_pointer()
                 .text_sm()
                 .text_color(p.text)
-                .when(active, |d| d.bg(p.chip).font_weight(FontWeight::MEDIUM))
+                .when(active, |d| d.bg(p.selection).font_weight(FontWeight::MEDIUM))
                 .hover(move |s| s.bg(p.hover))
                 .child(div().flex().flex_none().items_center().justify_center().size(px(24.)).child(lead))
                 .child(div().flex_1().min_w_0().truncate().child(label))
@@ -2989,8 +3189,11 @@ impl AppView {
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(232.))
+            .w(px(p.sidebar_width))
             .h_full()
+            .bg(p.sidebar)
+            .border_r_1()
+            .border_color(p.border)
             .px_2()
             .pt_1()
             .pb_4()
@@ -2998,37 +3201,58 @@ impl AppView {
             .child(entry("s-home", "house", "Home", Route::Home, route == Route::Home, cx))
             .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
             .child(entry("s-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
+            .when(!s.hide_explore, |d| d.child(entry("s-explore-top", "compass", "Explore", Route::Explore(1), matches!(route, Route::Explore(i) if i > 0), cx)))
+            .child(entry("s-music-top", "music", "Music", Route::Explore(0), route == Route::Explore(0), cx))
+            .child(entry("s-local-media", "film", "Local Library", Route::LocalMedia, route == Route::LocalMedia, cx))
             .child(sep())
             .child(
                 heading("You").id("s-you").cursor_pointer().rounded_lg().h(px(38.)).hover(move |s| s.bg(p.hover)).child(icon("chevron-right").size_4().text_color(p.text)).on_click(
                     cx.listener(|this, _, window, cx| this.go(Route::Library, window, cx)),
                 ),
             )
-            .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx))
-            .child(entry("s-pl", "list-video", "Playlists", Route::Library, route == Route::Library, cx));
+            .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx));
         let SidebarData { playlists, subs, .. } = self.sidebar_data();
         let account = self.yt_playlist_session.is_some();
         let favorites = self.yt_playlists.as_deref().and_then(account_favorites);
+        let wl_target = if account {
+            Route::Playlist("WL".into())
+        } else {
+            playlists
+                .iter()
+                .find(|pl| pl.name == "Watch later")
+                .map(|pl| Route::LocalPlaylist(pl.id))
+                .unwrap_or(Route::Library)
+        };
+        let liked_target = if account {
+            Route::Playlist("LL".into())
+        } else if let Some(fav) = favorites {
+            Route::Playlist(fav.id.clone())
+        } else {
+            playlists
+                .iter()
+                .find(|pl| pl.name == "Favorites")
+                .map(|pl| Route::LocalPlaylist(pl.id))
+                .unwrap_or(Route::Library)
+        };
+        col = col
+            .child(entry("s-wl", "clock", "Watch Later", wl_target.clone(), route == wl_target, cx))
+            .child(entry("s-liked", "thumbs-up", "Liked Videos", liked_target.clone(), route == liked_target, cx))
+            .child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+            .child(entry("s-pl", "list-video", "Playlists", Route::Library, route == Route::Library, cx));
         for pl in playlists {
-            let watch_later = pl.name == "Watch later";
-            let name = if watch_later { "clock" } else { "bookmark" };
-            let target = match (watch_later, account, favorites) {
-                (true, true, _) => Route::Playlist("WL".into()),
-                (false, true, Some(playlist)) if pl.name == "Favorites" => Route::Playlist(playlist.id.clone()),
+            if pl.name == "Watch later" || (pl.name == "Favorites" && !account) {
+                continue;
+            }
+            let target = match (account, favorites) {
+                (true, Some(playlist)) if pl.name == "Favorites" => Route::Playlist(playlist.id.clone()),
                 _ => Route::LocalPlaylist(pl.id),
             };
             let active = route == target;
             col = col.child(
-                row(SharedString::from(format!("s-lp-{}", pl.id)), ic(name, active), t(&pl.name).to_string(), active)
+                row(SharedString::from(format!("s-lp-{}", pl.id)), ic("bookmark", active), t(&pl.name).to_string(), active)
                     .on_click(cx.listener(move |this, _, window, cx| this.go(target.clone(), window, cx))),
             );
         }
-        if account {
-            let liked = Route::Playlist("LL".into());
-            let active = route == liked;
-            col = col.child(entry("s-account-liked", "thumbs-up", "Liked videos", liked, active, cx));
-        }
-        col = col.child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx));
 
         if !subs.is_empty() {
             const SHOWN: usize = 7;
@@ -3114,7 +3338,7 @@ impl AppView {
                     div()
                         .id("drawer")
                         .h_full()
-                        .bg(p.bg)
+                        .bg(p.sidebar)
                         .border_r_1()
                         .border_color(p.border)
                         .shadow_2xl()
@@ -3340,7 +3564,7 @@ impl AppView {
         }
         let has_installer = cfg!(windows) && rel.asset.is_some();
         let size = rel.asset.as_ref().map(|a| a.size).filter(|s| *s > 0).map(|s| format!("{:.0} MB", s as f64 / 1_048_576.0));
-        let version = rel.name.trim_start_matches("Stream Tube").trim().trim_start_matches('v').to_string();
+        let version = rel.name.trim_start_matches("TiyaTube").trim_start_matches("Stream Tube").trim().trim_start_matches('v').to_string();
         let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
         let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
         let mut meta = vec![tf!("You have {0}", crate::updater::current_version())];
@@ -3398,7 +3622,7 @@ impl AppView {
                     .child(icon("sparkles").size_3p5().text_color(white()))
                     .child(t("New version")),
             )
-            .child(div().text_3xl().font_weight(FontWeight::BOLD).text_color(white()).child(format!("Stream Tube {version}")))
+            .child(div().text_3xl().font_weight(FontWeight::BOLD).text_color(white()).child(format!("TiyaTube {version}")))
             .child(div().text_sm().text_color(hsla(0., 0., 1., 0.85)).child(meta.join(", ")));
 
         let mut body = div().flex().flex_col().gap_4().p_6();
@@ -3456,7 +3680,7 @@ impl AppView {
                                 ),
                         ),
                     )
-                    .child(div().text_xs().text_color(p.text2).child(t("Stream Tube restarts by itself when it's done."))),
+                    .child(div().text_xs().text_color(p.text2).child(t("TiyaTube restarts by itself when it's done."))),
             );
             return div().flex().flex_col().child(hero).child(body).into_any_element();
         }
@@ -3715,7 +3939,7 @@ impl AppView {
                         this.dialog = None;
                         cx.notify();
                     }))).child(
-                        pill("dlg-ok", None, confirm.clone(), cx).bg(rgb(0xcc0000)).text_color(white()).on_click(cx.listener(|this, _, window, cx| {
+                        pill("dlg-ok", None, confirm.clone(), cx).bg(p.accent).text_color(white()).on_click(cx.listener(|this, _, window, cx| {
                             if let Some(Dialog::Confirm { on_confirm, .. }) = this.dialog.take() {
                                 on_confirm(window, cx);
                             }
@@ -3766,6 +3990,7 @@ impl AppView {
     }
 
     fn render_toasts(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = pal(cx);
         let toasts = cx.try_global::<Toasts>().map(|t| t.items.clone()).unwrap_or_default();
         div()
             .absolute()
@@ -3782,10 +4007,12 @@ impl AppView {
                     .gap_4()
                     .px_4()
                     .py_3()
-                    .rounded_lg()
-                    .bg(rgb(0x323232))
+                    .rounded(px(p.card_radius.min(10.0)))
+                    .bg(p.surface2)
+                    .border_1()
+                    .border_color(p.border)
                     .text_sm()
-                    .text_color(white())
+                    .text_color(p.text)
                     .shadow_lg()
                     .child(t.text.clone())
                     .when_some(t.action.clone(), |d, (label, f)| {
@@ -3793,7 +4020,7 @@ impl AppView {
                         d.child(
                             div()
                                 .id(SharedString::from(format!("toast-{id}")))
-                                .text_color(rgb(0x3ea6ff))
+                                .text_color(p.accent)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .cursor_pointer()
                                 .child(label)
@@ -3808,7 +4035,7 @@ impl AppView {
                         let id = t.id;
                         div()
                             .id(SharedString::from(format!("toast-{id}-{i}")))
-                            .text_color(rgb(0x3ea6ff))
+                            .text_color(p.secondary)
                             .font_weight(FontWeight::SEMIBOLD)
                             .cursor_pointer()
                             .child(label)
@@ -3874,7 +4101,7 @@ impl Render for AppView {
             .image_cache(self.images.clone())
             .id("app-root")
             .track_focus(&self.focus)
-            .key_context("StreamTube")
+            .key_context("TiyaTube")
             .size_full()
             .relative()
             .flex()
@@ -3964,6 +4191,51 @@ impl Render for AppView {
         }
         root = root.children(self.render_dl_panel(cx));
         root = root.children(self.render_menu(cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(cx)).with_priority(5));
+        if self.show_splash {
+            let splash = div()
+                .id("tiyatube-splash")
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_4()
+                .bg(p.bg)
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.show_splash = false;
+                    cx.notify();
+                }))
+                .child(super::logo(px(88.)))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(2.))
+                        .text_3xl()
+                        .font_weight(FontWeight::BOLD)
+                        .child(div().text_color(p.text).child("Tiya"))
+                        .child(div().text_color(p.accent).child("Tube")),
+                )
+                .child(div().text_xs().text_color(p.text2).child("Native Desktop Streaming · by Rituraj"))
+                .child(
+                    div()
+                        .w(px(140.))
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(gpui::linear_gradient(90., gpui::linear_color_stop(p.accent, 0.), gpui::linear_color_stop(p.secondary, 1.))),
+                )
+                .with_animation(
+                    "splash-fade",
+                    Animation::new(std::time::Duration::from_millis(750)),
+                    |d, t| {
+                        let alpha = if t < 0.72 { 1.0 } else { (1.0 - (t - 0.72) / 0.28).max(0.0) };
+                        d.opacity(alpha)
+                    },
+                );
+            root = root.child(deferred(splash).with_priority(6));
+        }
         root
     }
 }
@@ -4115,6 +4387,7 @@ fn build_page(route: &Route, window: &mut Window, cx: &mut App) -> AnyView {
         Route::Channels => cx.new(|cx| subscriptions::ChannelsPage::new(window, cx)).into(),
         Route::History => cx.new(|cx| library::HistoryPage::new(window, cx)).into(),
         Route::Library => cx.new(|cx| library::LibraryPage::new(window, cx)).into(),
+        Route::LocalMedia => cx.new(|cx| local_library::LocalMediaPage::new(window, cx)).into(),
         Route::LocalPlaylist(id) => cx.new(|cx| playlist::PlaylistPage::local(*id, window, cx)).into(),
         Route::Playlist(id) => cx.new(|cx| playlist::PlaylistPage::remote(id.clone(), window, cx)).into(),
         Route::Search(q) => cx.new(|cx| search::SearchPage::new(q.clone(), window, cx)).into(),

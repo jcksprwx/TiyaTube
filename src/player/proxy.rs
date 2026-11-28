@@ -1169,7 +1169,7 @@ mod live_proxy_tests {
     fn mpv_plays_on_after_a_long_pause() {
         use std::time::{Duration, Instant};
         let (id, master) = hls_4k_master();
-        let log = std::env::temp_dir().join(format!("streamtube-pause-test-{}.log", std::process::id()));
+        let log = std::env::temp_dir().join(format!("tiyatube-pause-test-{}.log", std::process::id()));
         let frames = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let counter = frames.clone();
         let mpv = crate::player::mpv::Mpv::new(

@@ -93,8 +93,8 @@ pub fn sponsor_category_name(cat: &str) -> &'static str {
 
 /// Report that a segment was skipped (helps SponsorBlock stats, like SmartTube does).
 pub fn sponsor_viewed(server: &str, uuid: &str) {
-    let url = format!("{}/api/viewedVideoSponsorTime?UUID={}", server.trim_end_matches('/'), uuid);
-    let _ = http::post_json(&url, &Value::Null, &[]);
+    let url = format!("{}/api/viewedVideoSponsorTime?UUID={}", server.trim_end_matches('/'), http::urlencode(uuid));
+    let _ = http::post_json_status(&url, &Value::Null, &[]);
 }
 
 // ───────────────────────── DeArrow ─────────────────────────

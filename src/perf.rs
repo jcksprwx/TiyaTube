@@ -1,4 +1,4 @@
-//! Lightweight performance counters (enabled with FERROTUBE_PERF=1), printed every 2 s.
+//! Lightweight performance counters (enabled with TIYATUBE_PERF=1), printed every 2 s.
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -24,7 +24,7 @@ pub fn add(c: &AtomicU64, v: u64) {
 }
 
 pub fn init() {
-    if std::env::var("STREAMTUBE_PERF").is_ok() {
+    if std::env::var("TIYATUBE_PERF").is_ok() || std::env::var("STREAMTUBE_PERF").is_ok() {
         ON.store(true, Ordering::Relaxed);
         START.get_or_init(Instant::now);
         std::thread::spawn(|| loop {
@@ -46,11 +46,11 @@ pub fn init() {
     }
 }
 
-/// Startup timeline (with STREAMTUBE_PERF set): milliseconds since launch at each step.
+/// Startup timeline (with TIYATUBE_PERF set): milliseconds since launch at each step.
 pub fn mark(what: &str) {
     static T0: OnceLock<Instant> = OnceLock::new();
     let t0 = *T0.get_or_init(Instant::now);
-    if std::env::var_os("STREAMTUBE_PERF").is_some() {
+    if std::env::var_os("TIYATUBE_PERF").is_some() || std::env::var_os("STREAMTUBE_PERF").is_some() {
         eprintln!("[startup] {:>6.1} ms  {what}", t0.elapsed().as_secs_f64() * 1000.0);
     }
 }

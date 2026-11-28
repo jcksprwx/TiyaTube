@@ -189,6 +189,12 @@ fn video_menu_items_with(v: &VideoItem, save_to_watch_later: bool) -> Vec<MenuIt
             crate::ui::app::open_in_new_tab(route.clone(), false, window, cx)
         }));
     }
+    if !v.is_short {
+        let v_win = v.clone();
+        extras.push(MenuItem::new("picture-in-picture", t("Open in new player window"), move |_, cx| {
+            crate::window_manager::open_video_window(v_win.clone(), None, cx);
+        }));
+    }
     let v1 = v.clone();
     items.push(MenuItem::new("list-plus", t("Add to queue"), move |_, cx| {
         crate::player::controller::enqueue(v1.clone(), cx);
@@ -343,7 +349,7 @@ fn hover_backdrop(cx: &App) -> impl IntoElement {
         .bottom(px(-8.))
         .left(px(-8.))
         .right(px(-8.))
-        .rounded_xl()
+        .rounded(px(p.card_radius))
         .bg(p.surface)
         .invisible()
         .group_hover("card", |s| s.visible())
@@ -662,10 +668,10 @@ pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_cli
         .gap_2()
         .w_full()
         .p_1()
-        .rounded_lg()
+        .rounded(px(p.card_radius.min(10.0)))
         .cursor_pointer()
         .group("card")
-        .when(active, |d| d.bg(p.hover))
+        .when(active, |d| d.bg(p.selection))
         .hover(move |s| s.bg(p.surface))
         .on_aux_click(middle_click_tab(route.clone()))
         .on_mouse_down(MouseButton::Right, right_click_menu(v, extra.clone()))

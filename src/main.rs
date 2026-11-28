@@ -9,6 +9,7 @@ mod idle_inhibit;
 mod import;
 mod lan_cast;
 mod links;
+mod local_library;
 mod locale;
 #[cfg(windows)]
 mod media_controls;
@@ -19,11 +20,14 @@ mod mpris;
 mod perf;
 mod player;
 mod recommend;
+mod shortcuts;
 mod store;
+mod theme;
 #[cfg(windows)]
 mod tray;
 mod ui;
 mod updater;
+mod window_manager;
 
 use gpui_kit::*;
 
@@ -90,7 +94,7 @@ pub(crate) fn flush_watch_history(cx: &mut App) {
     // 200 ms for async quit handlers, so wait here with a bounded exit delay.
     if let Some(pending) = api::web::pending_reports() {
         if pending.recv_timeout(std::time::Duration::from_secs(2)).is_err() {
-            eprintln!("streamtube: YouTube watch reports did not finish before exit");
+            eprintln!("tiyatube: YouTube watch reports did not finish before exit");
         }
     }
 }
@@ -104,7 +108,7 @@ fn main() {
         std::env::set_var("NO_PROXY", "127.0.0.1,localhost,::1");
     }
     perf::init();
-    // one running app: a second launch (e.g. a clicked streamtube: link) hands over and
+    // one running app: a second launch (e.g. a clicked tiyatube: link) hands over and
     // exits before it opens the database the running one is using
     let arg = std::env::args().nth(1).unwrap_or_default();
     if !display::relaunched() && links::forward_to_running(&arg) {
@@ -130,14 +134,15 @@ fn main() {
             cx.set_global(ui::Pal::new(true, store::settings_snapshot().accent));
             ui::apply_theme(None, cx);
             player::controller::init(cx);
+            window_manager::init(cx);
             perf::mark("player init");
             let opts = WindowOptions {
                 // Without this the Wayland/X11 window has no identity, so docks and
-                // taskbars can't match it to streamtube.desktop (StartupWMClass).
-                app_id: Some("streamtube".into()),
+                // taskbars can't match it to tiyatube.desktop (StartupWMClass).
+                app_id: Some("com.tiyatube.desktop".into()),
                 window_bounds: Some(saved_window_bounds(cx)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Stream Tube".into()),
+                    title: Some("TiyaTube".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),
@@ -168,7 +173,9 @@ fn main() {
                     while let Some(arg) = rx.next().await {
                         let _ = cx.update(|cx| {
                             let pip = ui::pip::handle(cx);
-                            let Some(main) = cx.windows().into_iter().find(|w| Some(*w) != pip)
+                            let Some(main) = cx.windows().into_iter().find(|w| {
+                                Some(*w) != pip && !window_manager::is_player_window(w.window_id(), cx)
+                            })
                             else {
                                 return;
                             };
@@ -191,12 +198,14 @@ fn main() {
             .detach();
             cx.on_window_closed(|cx, id| {
                 ui::pip::window_closed(id, cx);
+                window_manager::window_closed(id, cx);
                 // the picture-in-picture window alone doesn't keep the app running
                 let pip = ui::pip::handle(cx);
                 if cx.windows().iter().all(|w| Some(*w) == pip) {
                     for player in player::controller::tab_players(cx) {
                         player.update(cx, |p, _| p.save_progress(true));
                     }
+                    window_manager::shutdown_all(cx);
                     flush_watch_history(cx);
                     idle_inhibit::release(cx);
                     cx.quit();
@@ -204,6 +213,7 @@ fn main() {
             })
             .detach();
             cx.on_app_quit(|cx| {
+                window_manager::shutdown_all(cx);
                 flush_watch_history(cx);
                 async {}
             })

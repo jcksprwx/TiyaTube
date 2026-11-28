@@ -810,7 +810,7 @@ pub fn parse_youtube_url(input: &str) -> Option<ResolvedUrl> {
     if let Some(v) = get_param("v").filter(|v| is_video_id(v)) {
         return Some(ResolvedUrl::Video(v));
     }
-    // links can come from any web page (streamtube: links), so only take IDs
+    // links can come from any web page (tiyatube: links), so only take IDs
     // made of the characters YouTube uses
     if let Some(l) = get_param("list").filter(|l| is_browse_id(l)) {
         return Some(ResolvedUrl::Playlist(l));

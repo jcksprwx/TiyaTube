@@ -6,6 +6,7 @@ pub mod image_cache;
 pub mod music;
 pub mod pages;
 pub mod pip;
+pub mod player_window;
 pub mod slot;
 pub mod transcript_menu;
 #[cfg(target_os = "linux")]
@@ -22,6 +23,7 @@ use std::sync::Arc;
 pub struct Pal {
     pub dark: bool,
     pub bg: Hsla,
+    pub sidebar: Hsla,
     pub surface: Hsla,
     pub surface2: Hsla,
     pub hover: Hsla,
@@ -30,54 +32,81 @@ pub struct Pal {
     pub text2: Hsla,
     pub text3: Hsla,
     pub accent: Hsla,
+    pub secondary: Hsla,
     pub link: Hsla,
+    pub selection: Hsla,
     pub chip: Hsla,
     pub chip_active_bg: Hsla,
     pub chip_active_fg: Hsla,
     pub overlay: Hsla,
+    pub sidebar_width: f32,
+    pub card_radius: f32,
+    pub thumb_radius: f32,
 }
 
 impl Global for Pal {}
 
+fn mix_rgb(a: u32, b: u32, t: f32) -> u32 {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |shift: u32| -> u32 {
+        let ca = ((a >> shift) & 0xff) as f32;
+        let cb = ((b >> shift) & 0xff) as f32;
+        (ca + (cb - ca) * t).round().clamp(0.0, 255.0) as u32
+    };
+    (mix(16) << 16) | (mix(8) << 8) | mix(0)
+}
+
 impl Pal {
-    pub fn new(dark: bool, accent: u32) -> Self {
-        if dark {
-            Self {
-                dark,
-                bg: rgb(0x0f0f0f).into(),
-                surface: rgb(0x212121).into(),
-                surface2: rgb(0x282828).into(),
-                hover: rgb(0x3a3a3a).into(),
-                border: rgb(0x303030).into(),
-                text: rgb(0xf1f1f1).into(),
-                text2: rgb(0xaaaaaa).into(),
-                text3: rgb(0x717171).into(),
-                accent: rgb(accent).into(),
-                link: rgb(0x3ea6ff).into(),
-                chip: rgb(0x272727).into(),
-                chip_active_bg: rgb(0xf1f1f1).into(),
-                chip_active_fg: rgb(0x0f0f0f).into(),
-                overlay: hsla(0., 0., 0., 0.8),
-            }
+    pub fn from_theme(t: &crate::theme::ThemeDefinition) -> Self {
+        let dark = t.dark;
+        let bg_u32 = t.background;
+        let cards_u32 = t.cards;
+        let text_u32 = t.text;
+        let surface2_u32 = if dark {
+            mix_rgb(cards_u32, 0xFFFFFF, 0.06)
         } else {
-            Self {
-                dark,
-                bg: rgb(0xffffff).into(),
-                surface: rgb(0xf2f2f2).into(),
-                surface2: rgb(0xffffff).into(),
-                hover: rgb(0xe5e5e5).into(),
-                border: rgb(0xe0e0e0).into(),
-                text: rgb(0x0f0f0f).into(),
-                text2: rgb(0x606060).into(),
-                text3: rgb(0x909090).into(),
-                accent: rgb(accent).into(),
-                link: rgb(0x065fd4).into(),
-                chip: rgb(0xf2f2f2).into(),
-                chip_active_bg: rgb(0x0f0f0f).into(),
-                chip_active_fg: rgb(0xffffff).into(),
-                overlay: hsla(0., 0., 0., 0.8),
-            }
+            mix_rgb(cards_u32, 0xFFFFFF, 0.55)
+        };
+        let chip_u32 = if dark {
+            mix_rgb(cards_u32, 0xFFFFFF, 0.05)
+        } else {
+            cards_u32
+        };
+        let sel_hsla: Hsla = rgb(t.selection).into();
+        Self {
+            dark,
+            bg: rgb(bg_u32).into(),
+            sidebar: rgb(t.sidebar).into(),
+            surface: rgb(cards_u32).into(),
+            surface2: rgb(surface2_u32).into(),
+            hover: rgb(t.hover).into(),
+            border: rgb(t.borders).into(),
+            text: rgb(text_u32).into(),
+            text2: rgb(mix_rgb(text_u32, bg_u32, 0.34)).into(),
+            text3: rgb(mix_rgb(text_u32, bg_u32, 0.58)).into(),
+            accent: rgb(t.primary_accent).into(),
+            secondary: rgb(t.secondary_accent).into(),
+            link: rgb(t.secondary_accent).into(),
+            selection: sel_hsla.opacity(if dark { 0.24 } else { 0.16 }),
+            chip: rgb(chip_u32).into(),
+            chip_active_bg: rgb(text_u32).into(),
+            chip_active_fg: rgb(bg_u32).into(),
+            overlay: hsla(0., 0., 0., if dark { 0.84 } else { 0.78 }),
+            sidebar_width: t.sidebar_width,
+            card_radius: t.card_radius,
+            thumb_radius: t.thumbnail_radius,
         }
+    }
+
+    pub fn new(dark: bool, accent: u32) -> Self {
+        let mut base = if dark {
+            crate::theme::tiyatube_red_preset()
+        } else {
+            crate::theme::light_preset()
+        };
+        base.primary_accent = accent;
+        base.selection = accent;
+        Self::from_theme(&base)
     }
 }
 
@@ -86,24 +115,23 @@ pub fn pal(cx: &App) -> Pal {
 }
 
 pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
-    let s = crate::store::settings_snapshot();
-    let dark = match s.theme.as_str() {
-        "light" => false,
-        "system" => window.as_ref().map(|w| matches!(w.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark)).unwrap_or(true),
-        _ => true,
-    };
-    let p = Pal::new(dark, s.accent);
+    let system_dark = window
+        .as_ref()
+        .map(|w| matches!(w.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark))
+        .unwrap_or(true);
+    let def = crate::theme::resolve_active_theme(system_dark);
+    let p = Pal::from_theme(&def);
     cx.set_global(p);
     gpui_kit::component::Theme::change(
-        if dark { gpui_kit::component::ThemeMode::Dark } else { gpui_kit::component::ThemeMode::Light },
+        if p.dark { gpui_kit::component::ThemeMode::Dark } else { gpui_kit::component::ThemeMode::Light },
         window,
         cx,
     );
-    // text cursor, focus rings and selections follow the accent color
+    // text cursor, focus rings and selections follow the active theme tokens
     let t = gpui_kit::component::Theme::global_mut(cx);
     t.caret = p.accent;
-    t.ring = p.accent;
-    t.selection = p.accent.opacity(0.35);
+    t.ring = p.secondary;
+    t.selection = rgb(def.selection).opacity(0.35).into();
     cx.refresh_windows();
 }
 
@@ -421,26 +449,44 @@ pub fn copy_text_to_clipboard(text: String, cx: &mut App) {
     toast(cx, crate::i18n::t("Copied to clipboard"));
 }
 
-/// Brand colors of the Stream Tube logo.
-pub const BRAND_PINK: u32 = 0xF0307E;
+/// Brand colors of the TiyaTube logo.
+pub const BRAND_RED: u32 = 0xFF0033;
 pub const BRAND_VIOLET: u32 = 0x7A3CF5;
 
-/// The Stream Tube app logo.
-/// The logo, in the current accent colour.
+/// The TiyaTube app logo in the current accent colour.
 pub fn logo(size: Pixels) -> Img {
     let accent = app_icon::icon_accent(crate::store::settings_snapshot().accent);
     img(SharedString::from(format!("brand/logo-{accent:06x}.svg"))).size(size).flex_none()
 }
 
-/// "Stream Tube" wordmark next to the logo.
+/// "TiyaTube" wordmark next to the logo.
 pub fn wordmark(cx: &App) -> Div {
     let p = pal(cx);
     div()
         .flex()
         .items_baseline()
-        .gap(px(5.))
+        .gap(px(2.))
         .text_lg()
         .font_weight(FontWeight::BOLD)
-        .child(div().text_color(p.text).child("Stream"))
+        .child(div().text_color(p.text).child("Tiya"))
         .child(div().text_color(p.accent).child("Tube"))
+}
+
+#[cfg(test)]
+mod theme_pal_tests {
+    use super::Pal;
+
+    #[test]
+    fn every_builtin_preset_builds_distinct_centralized_pal_tokens() {
+        for preset in crate::theme::builtin_presets() {
+            let p = Pal::from_theme(&preset);
+            assert_eq!(p.dark, preset.dark);
+            assert_eq!(p.sidebar_width, preset.sidebar_width);
+            assert_eq!(p.card_radius, preset.card_radius);
+            assert_eq!(p.thumb_radius, preset.thumbnail_radius);
+            assert_ne!(p.bg, p.text, "preset {} bg == text", preset.name);
+        }
+        let win_light = crate::theme::windows_native_preset(false);
+        assert!(!Pal::from_theme(&win_light).dark);
+    }
 }

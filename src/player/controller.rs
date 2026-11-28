@@ -122,8 +122,31 @@ pub struct Player {
     pub channel_id: Option<String>,
     pub last_activity: std::time::Instant,
     pub audio_track: Option<String>,
+    pub local_audio_tracks: Vec<(i64, String)>,
+    pub local_sub_tracks: Vec<(i64, String)>,
+    pub local_audio_id: Option<i64>,
+    pub local_sub_id: Option<i64>,
+    local_sidecar_subs: Vec<crate::local_library::LocalSubtitle>,
+    local_meta_saved: bool,
+    local_thumb_saved: bool,
+    /// When true, this Player belongs to an independent PlayerSession window and
+    /// does not overwrite global user defaults (subtitle, volume, quality, speed, EQ).
+    pub(crate) session_scoped: bool,
+    pub(crate) eq_preset: String,
     /// "Stats for nerds" overlay
     pub show_stats: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SessionMetrics {
+    pub active_engine: bool,
+    pub hwdec: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    pub dropped_frames: u64,
+    pub cache_bytes: u64,
+    pub frame_buffer_bytes: u64,
 }
 
 impl EventEmitter<PlayerEvent> for Player {}
@@ -149,6 +172,10 @@ pub(crate) fn new_tab_player(cx: &mut App) -> Entity<Player> {
     registry.tabs.retain(|tab| tab.upgrade().is_some());
     registry.tabs.push(player.downgrade());
     player
+}
+
+pub(crate) fn new_independent_player(cx: &mut App) -> Entity<Player> {
+    cx.new(Player::new_independent)
 }
 
 pub(crate) fn set_active_player(player: Entity<Player>, cx: &mut App) {
@@ -267,9 +294,25 @@ impl Player {
             channel_id: None,
             last_activity: std::time::Instant::now(),
             audio_track: None,
+            local_audio_tracks: Vec::new(),
+            local_sub_tracks: Vec::new(),
+            local_audio_id: None,
+            local_sub_id: None,
+            local_sidecar_subs: Vec::new(),
+            local_meta_saved: false,
+            local_thumb_saved: false,
+            session_scoped: false,
+            eq_preset: s.eq_preset.clone(),
             show_stats: false,
         }
         .with_cx(cx)
+    }
+
+    pub(crate) fn new_independent(cx: &mut Context<Self>) -> Self {
+        let mut p = Self::new(cx);
+        p.session_scoped = true;
+        p.foreground = true;
+        p
     }
 
     fn with_cx(self, _cx: &mut Context<Self>) -> Self {
@@ -328,10 +371,76 @@ impl Player {
         cx.notify();
     }
 
-    pub(crate) fn release_tab_engine(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn release_engine(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
         self.engine_generation += 1;
         self.mpv = None;
+    }
+
+    pub(crate) fn release_tab_engine(&mut self, cx: &mut Context<Self>) {
+        self.release_engine(cx);
+    }
+
+    pub(crate) fn enqueue_item(&mut self, v: VideoItem, cx: &mut Context<Self>) {
+        if self.video.is_none() {
+            self.queue.push(v.clone());
+            self.queue_pos = Some(self.queue.len() - 1);
+            self.play(v, None, cx);
+        } else {
+            if self.queue.is_empty() {
+                if let Some(cur) = self.video.clone() {
+                    self.queue.push(cur);
+                    self.queue_pos = Some(0);
+                }
+            }
+            self.queue.push(v);
+            cx.emit(PlayerEvent::QueueChanged);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn set_queue_and_play(&mut self, queue: Vec<VideoItem>, idx: usize, start: Option<f64>, cx: &mut Context<Self>) {
+        if queue.is_empty() {
+            return;
+        }
+        let pos = idx.min(queue.len() - 1);
+        let item = queue[pos].clone();
+        self.replace_queue(queue, Some(pos));
+        self.play(item, start, cx);
+        cx.emit(PlayerEvent::QueueChanged);
+    }
+
+    pub fn session_metrics(&self) -> SessionMetrics {
+        let Some(m) = &self.mpv else {
+            return SessionMetrics::default();
+        };
+        let w = m.get_f64("video-params/w").unwrap_or(self.video_size.0).max(0.0) as u32;
+        let h = m.get_f64("video-params/h").unwrap_or(self.video_size.1).max(0.0) as u32;
+        let fps = m.get_f64("container-fps").or_else(|| m.get_f64("estimated-vf-fps")).unwrap_or(0.0);
+        let dropped = (m.get_f64("frame-drop-count").unwrap_or(0.0) + m.get_f64("decoder-frame-drop-count").unwrap_or(0.0)).max(0.0) as u64;
+        let cache_bytes = m.get_f64("demuxer-cache-state/fw-bytes").unwrap_or(0.0).max(0.0) as u64;
+        let hwdec = m.get_string("hwdec-current").filter(|s| !s.is_empty() && s != "no");
+        let fb = self
+            .frame
+            .as_ref()
+            .map(|f| {
+                let sz = f.size(0);
+                let px_w = i32::from(sz.width).max(0) as u64;
+                let px_h = i32::from(sz.height).max(0) as u64;
+                // double-buffered BGRA render image estimation
+                px_w * px_h * 4 * 2
+            })
+            .unwrap_or(0);
+        SessionMetrics {
+            active_engine: true,
+            hwdec,
+            width: w,
+            height: h,
+            fps,
+            dropped_frames: dropped,
+            cache_bytes,
+            frame_buffer_bytes: fb,
+        }
     }
 
     fn ensure_mpv(&mut self, cx: &mut Context<Self>) -> Option<Arc<Mpv>> {
@@ -364,7 +473,7 @@ impl Player {
             ("volume-max", "150"),
             ("hr-seek", "yes"),
             ("force-seekable", "yes"),
-            ("audio-client-name", "Stream Tube"),
+            ("audio-client-name", "TiyaTube"),
             ("af", eq_filter(&s.eq_preset)),
             ("sub-font-size", "42"),
             ("sub-border-size", "2.5"),
@@ -403,7 +512,7 @@ impl Player {
         if crate::store::mpv_http_proxy(&proxy) {
             opts_owned.push(("http-proxy".into(), proxy));
         }
-        if let Ok(f) = std::env::var("STREAMTUBE_MPV_LOG") {
+        if let Ok(f) = std::env::var("TIYATUBE_MPV_LOG").or_else(|_| std::env::var("STREAMTUBE_MPV_LOG")) {
             opts_owned.push(("log-file".into(), f));
         }
         let refs: Vec<(&str, &str)> = opts_owned.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
@@ -485,6 +594,26 @@ impl Player {
                     if let Some(mpv) = &self.mpv { let _ = mpv.take_frame(); }
                     return;
                 }
+                if !self.local_thumb_saved && !self.loading {
+                    if let Some(lid) = self.local_id() {
+                        self.local_thumb_saved = true;
+                        if let (Some(mpv), Some(m)) = (&self.mpv, crate::local_library::media_by_id(lid)) {
+                            if !m.is_audio() && (m.thumb_path.is_empty() || !std::path::Path::new(&m.thumb_path).is_file()) {
+                                let out = crate::local_library::thumbs_dir().join(format!("local_{lid}.jpg"));
+                                let out_s = out.to_string_lossy().into_owned();
+                                if mpv.command(&["screenshot-to-file", &out_s, "video"]).is_ok() {
+                                    cx.spawn(async move |_, _| {
+                                        std::thread::sleep(std::time::Duration::from_millis(250));
+                                        if out.is_file() {
+                                            crate::local_library::save_thumbnail_path(lid, &out);
+                                        }
+                                    })
+                                    .detach();
+                                }
+                            }
+                        }
+                    }
+                }
                 let t0 = std::time::Instant::now();
                 crate::perf::add(&crate::perf::UI_FRAMES, 1);
                 let _g = scopeguard(move || crate::perf::add(&crate::perf::UI_HANDLE_US, t0.elapsed().as_micros() as u64));
@@ -531,13 +660,17 @@ impl Player {
                 }
                 self.loading = false;
                 self.eof = false;
-                self.apply_caption();
+                if self.is_local() {
+                    self.sync_local_tracks();
+                } else {
+                    self.apply_caption();
+                }
                 cx.emit(PlayerEvent::Loaded);
                 cx.notify();
             }
             MpvEvent::PlaybackRestart => {
                 self.frame_progress = None;
-                if !self.loading && !self.buffering && self.error.is_none() && self.streams.is_some() {
+                if !self.loading && !self.buffering && self.error.is_none() && (self.streams.is_some() || self.is_local()) {
                     if let Some((action, started)) = self.playback_timing.take() {
                         eprintln!("[player] {action} to playback restart: {} ms", started.elapsed().as_millis());
                     }
@@ -549,7 +682,7 @@ impl Player {
             MpvEvent::EndFile { eof, error } => {
                 if let Some(e) = error {
                     if self.video.is_some() {
-                        if self.loading && !self.fallback_tried {
+                        if self.loading && !self.fallback_tried && !self.is_local() {
                             self.fallback_to_ytdlp(cx);
                         } else {
                             self.loading = false;
@@ -952,9 +1085,13 @@ impl Player {
     pub(crate) fn save_progress(&mut self, force: bool) {
         if let Some(v) = &self.video {
             if self.time > 0.0 || (force && (self.playback_ready || self.last_progress_save > 0.0 || self.eof)) {
-                // the periodic save goes to a background thread; a forced one (switching
-                // videos, the end, quitting) is written before going on
-                store::history_progress_queued(&v.id, self.time, self.duration, force);
+                if let Some(lid) = crate::local_library::parse_video_id(&v.id) {
+                    crate::local_library::save_progress(lid, self.time, self.duration);
+                } else {
+                    // the periodic save goes to a background thread; a forced one (switching
+                    // videos, the end, quitting) is written before going on
+                    store::history_progress_queued(&v.id, self.time, self.duration, force);
+                }
                 self.last_progress_save = self.time;
             }
         }
@@ -991,7 +1128,7 @@ impl Player {
     pub fn play(&mut self, video: VideoItem, start: Option<f64>, cx: &mut Context<Self>) {
         self.remember_played(&video);
         self.autoplay_next = None;
-        self.playback_timing = std::env::var_os("STREAMTUBE_PLAYBACK_TIMING").map(|_| ("open", Instant::now()));
+        self.playback_timing = std::env::var_os("TIYATUBE_PLAYBACK_TIMING").or_else(|| std::env::var_os("STREAMTUBE_PLAYBACK_TIMING")).map(|_| ("open", Instant::now()));
         self.keyboard_feedback = None;
         self.preloaded_until = 0.0;
         self.set_playback_ready(false, cx);
@@ -999,6 +1136,7 @@ impl Player {
         self.finish_playback_history();
         let Some(mpv) = self.ensure_mpv(cx) else {
             self.video = Some(video);
+            self.loading = false;
             self.sync_idle(cx);
             cx.notify();
             return;
@@ -1028,10 +1166,21 @@ impl Player {
         self.auto_crop = Default::default();
         self.channel_id = video.channel_id.clone();
         self.audio_track = None;
+        self.local_audio_tracks.clear();
+        self.local_sub_tracks.clear();
+        self.local_audio_id = None;
+        self.local_sub_id = None;
+        self.local_sidecar_subs.clear();
+        self.local_meta_saved = false;
+        self.local_thumb_saved = false;
         if let Some(old) = self.frame.take() {
             cx.drop_image(old, None);
         }
         let _ = mpv.command(&["stop"]);
+        if let Some(local_id) = crate::local_library::parse_video_id(&video.id) {
+            self.play_local(mpv, local_id, video, start, cx);
+            return;
+        }
         store::history_add(&video);
         self.history_report = crate::api::web::PlaybackReport::new(video.id.clone(), serial);
         self.sync_idle(cx);
@@ -1134,6 +1283,153 @@ impl Player {
             });
         })
         .detach();
+    }
+
+    pub fn is_local(&self) -> bool {
+        self.local_id().is_some()
+    }
+
+    fn local_id(&self) -> Option<i64> {
+        self.video.as_ref().and_then(|v| crate::local_library::parse_video_id(&v.id))
+    }
+
+    fn play_local(&mut self, mpv: Arc<Mpv>, media_id: i64, stub: VideoItem, start: Option<f64>, cx: &mut Context<Self>) {
+        let Some(media) = crate::local_library::media_by_id(media_id) else {
+            self.loading = false;
+            self.error = Some(translate("Media item not found in library").into());
+            self.sync_idle(cx);
+            cx.notify();
+            return;
+        };
+        if !std::path::Path::new(&media.path).is_file() {
+            crate::local_library::mark_missing(media_id, true);
+            self.loading = false;
+            self.error = Some(tf!("File not found (moved or deleted): {0}", media.path));
+            self.sync_idle(cx);
+            cx.notify();
+            return;
+        }
+        crate::local_library::mark_played(media_id);
+        let mut item = media.to_video_item();
+        if item.title.is_empty() {
+            item.title = stub.title;
+        }
+        self.video = Some(item.clone());
+        if media.duration_secs > 0.0 {
+            self.duration = media.duration_secs;
+        }
+        self.local_sidecar_subs = crate::local_library::discover_sidecar_subtitles(std::path::Path::new(&media.path));
+        let s = store::settings_snapshot();
+        let resume = start.or_else(|| s.resume_playback.then(|| crate::local_library::resume_position(media_id)).flatten());
+        self.speed = s.default_speed;
+        let mut opts = vec![format!("speed={}", self.speed), "pause=no".to_string(), mpv_media_title_option(&item.title)];
+        if let Some(t) = resume.filter(|t| *t > 0.0) {
+            opts.push(format!("start={t}"));
+        }
+        mpv.set("vid", if self.audio_only || media.is_audio() { "no" } else { "auto" });
+        let joined = opts.join(",");
+        let res = mpv.command(&["loadfile", &media.path, "replace", "-1", &joined])
+            .or_else(|_| mpv.command(&["loadfile", &media.path, "replace", &joined]));
+        if let Err(e) = res {
+            self.loading = false;
+            self.error = Some(e.to_string());
+        }
+        self.sync_idle(cx);
+        cx.notify();
+    }
+
+    fn sync_local_tracks(&mut self) {
+        self.apply_caption_style();
+        let Some(mpv) = &self.mpv else { return };
+        let sidecars = self.local_sidecar_subs.clone();
+        for sub in sidecars {
+            let _ = mpv.command_sync(&["sub-add", &sub.path, "auto", &sub.name, &sub.lang]);
+        }
+        self.local_audio_tracks.clear();
+        self.local_sub_tracks.clear();
+        self.local_audio_id = None;
+        self.local_sub_id = None;
+        let count = mpv.get_i64("track-list/count").unwrap_or(0).clamp(0, 128);
+        for i in 0..count {
+            let kind = mpv.get_string(&format!("track-list/{i}/type")).unwrap_or_default();
+            let Some(id) = mpv.get_i64(&format!("track-list/{i}/id")) else { continue };
+            let title = mpv.get_string(&format!("track-list/{i}/title")).unwrap_or_default();
+            let lang = mpv.get_string(&format!("track-list/{i}/lang")).unwrap_or_default();
+            let selected = mpv.get_flag(&format!("track-list/{i}/selected")).unwrap_or(false);
+            let label = match (title.trim(), lang.trim()) {
+                ("", "") => format!("Track {id}"),
+                (t, "") => t.to_string(),
+                ("", l) => l.to_string(),
+                (t, l) if t.eq_ignore_ascii_case(l) => t.to_string(),
+                (t, l) => format!("{t} ({l})"),
+            };
+            match kind.as_str() {
+                "audio" => {
+                    if selected {
+                        self.local_audio_id = Some(id);
+                    }
+                    self.local_audio_tracks.push((id, label));
+                }
+                "sub" => {
+                    if selected {
+                        self.local_sub_id = Some(id);
+                    }
+                    self.local_sub_tracks.push((id, label));
+                }
+                _ => {}
+            }
+        }
+        let s = store::settings_snapshot();
+        if !s.captions_enabled {
+            self.local_sub_id = None;
+            mpv.set("sid", "no");
+        } else if self.local_sub_id.is_none() && !self.local_sub_tracks.is_empty() {
+            let pref = s.captions_lang.to_ascii_lowercase();
+            let chosen = self
+                .local_sub_tracks
+                .iter()
+                .find(|(_, l)| !pref.is_empty() && l.to_ascii_lowercase().contains(&pref))
+                .or_else(|| self.local_sub_tracks.first())
+                .map(|(id, _)| *id);
+            if let Some(id) = chosen {
+                self.local_sub_id = Some(id);
+                mpv.set("sid", &id.to_string());
+            }
+        }
+        if !self.local_meta_saved {
+            if let Some(lid) = self.local_id() {
+                self.local_meta_saved = true;
+                let dur = mpv.get_f64("duration").unwrap_or(self.duration);
+                let w = mpv.get_f64("video-params/w").unwrap_or(0.0) as i64;
+                let h = mpv.get_f64("video-params/h").unwrap_or(0.0) as i64;
+                let vc = mpv.get_string("video-codec").unwrap_or_default();
+                let ac = mpv.get_string("audio-codec-name").or_else(|| mpv.get_string("audio-codec")).unwrap_or_default();
+                if dur > 0.0 {
+                    self.duration = dur;
+                }
+                crate::local_library::update_live_metadata(lid, dur, w, h, &vc, &ac);
+            }
+        }
+    }
+
+    pub fn set_local_audio(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.local_audio_id = Some(id);
+        if let Some(mpv) = &self.mpv {
+            mpv.set("aid", &id.to_string());
+        }
+        cx.notify();
+    }
+
+    pub fn set_local_sub(&mut self, id: Option<i64>, cx: &mut Context<Self>) {
+        self.local_sub_id = id;
+        self.apply_caption_style();
+        if let Some(mpv) = &self.mpv {
+            mpv.set("sid", &id.map(|i| i.to_string()).unwrap_or_else(|| "no".into()));
+        }
+        if !self.session_scoped {
+            store::update_settings(|s| s.captions_enabled = id.is_some());
+        }
+        cx.notify();
     }
 
     /// Fetches the current video's archived annotations (most videos have none).
@@ -1420,16 +1716,18 @@ impl Player {
     pub fn set_caption(&mut self, idx: Option<usize>, cx: &mut Context<Self>) {
         self.caption = idx;
         self.apply_caption();
-        if let Some(i) = idx {
-            if let Some(c) = self.streams.as_ref().and_then(|s| s.captions.get(i)) {
-                let lang = strip_orig_suffix(&c.lang).split('-').next().unwrap_or("en").to_string();
-                store::update_settings(|s| {
-                    s.captions_enabled = true;
-                    s.captions_lang = lang;
-                });
+        if !self.session_scoped {
+            if let Some(i) = idx {
+                if let Some(c) = self.streams.as_ref().and_then(|s| s.captions.get(i)) {
+                    let lang = strip_orig_suffix(&c.lang).split('-').next().unwrap_or("en").to_string();
+                    store::update_settings(|s| {
+                        s.captions_enabled = true;
+                        s.captions_lang = lang;
+                    });
+                }
+            } else {
+                store::update_settings(|s| s.captions_enabled = false);
             }
-        } else {
-            store::update_settings(|s| s.captions_enabled = false);
         }
         cx.notify();
     }
@@ -1437,10 +1735,20 @@ impl Player {
     /// Toggles captions on/off (for the `C` shortcut) without overwriting `captions_lang`
     /// so `"original"` stays intact.
     pub fn toggle_captions(&mut self, cx: &mut Context<Self>) {
+        if self.is_local() {
+            if self.local_sub_id.is_some() {
+                self.set_local_sub(None, cx);
+            } else if let Some((id, _)) = self.local_sub_tracks.first().cloned() {
+                self.set_local_sub(Some(id), cx);
+            }
+            return;
+        }
         if self.caption.is_some() {
             self.caption = None;
             self.apply_caption();
-            store::update_settings(|s| s.captions_enabled = false);
+            if !self.session_scoped {
+                store::update_settings(|s| s.captions_enabled = false);
+            }
         } else {
             let lang = store::settings_snapshot().captions_lang.clone();
             let next = self
@@ -1449,7 +1757,7 @@ impl Player {
                 .and_then(|i| pick_caption(i, &lang).or_else(|| (!i.captions.is_empty()).then_some(0)));
             self.caption = next;
             self.apply_caption();
-            if next.is_some() {
+            if next.is_some() && !self.session_scoped {
                 store::update_settings(|s| s.captions_enabled = true);
             }
         }
@@ -1475,7 +1783,7 @@ impl Player {
     }
 
     pub fn set_quality(&mut self, q: u32, cx: &mut Context<Self>) {
-        if q > 0 && store::settings_snapshot().remember_quality {
+        if q > 0 && !self.session_scoped && store::settings_snapshot().remember_quality {
             store::update_settings(|s| s.default_quality = q);
         }
         self.quality = q;
@@ -1491,9 +1799,18 @@ impl Player {
 
     pub fn set_audio_only(&mut self, on: bool, cx: &mut Context<Self>) {
         self.audio_only = on;
-        store::update_settings(|s| s.audio_only = on);
+        if !self.session_scoped {
+            store::update_settings(|s| s.audio_only = on);
+        }
         if let Some(old) = self.frame.take() {
             cx.drop_image(old, None);
+        }
+        if self.is_local() {
+            if let Some(mpv) = &self.mpv {
+                mpv.set("vid", if on { "no" } else { "auto" });
+            }
+            cx.notify();
+            return;
         }
         let t = self.time;
         self.load_current(Some(t), true, cx);
@@ -1661,7 +1978,7 @@ impl Player {
     }
 
     fn seek(&mut self, t: f64, mode: &str) {
-        self.playback_timing = std::env::var_os("STREAMTUBE_PLAYBACK_TIMING").map(|_| ("seek", Instant::now()));
+        self.playback_timing = std::env::var_os("TIYATUBE_PLAYBACK_TIMING").or_else(|| std::env::var_os("STREAMTUBE_PLAYBACK_TIMING")).map(|_| ("seek", Instant::now()));
         self.frame_progress = None;
         self.preloaded_until = 0.0;
         let t = clamp_seek(t, self.duration);
@@ -1732,6 +2049,9 @@ impl Player {
     }
 
     pub(super) fn save_volume(&self) {
+        if self.session_scoped {
+            return;
+        }
         let value = self.volume.min(100.0);
         if store::settings_snapshot().volume != value {
             store::update_settings(|s| s.volume = value);
@@ -1744,7 +2064,10 @@ impl Player {
             m.set("af", filter);
         }
         let p = if EQ_PRESETS.iter().any(|&(k, _, _)| k == preset) { preset } else { "flat" };
-        store::update_settings(|s| s.eq_preset = p.to_string());
+        self.eq_preset = p.to_string();
+        if !self.session_scoped {
+            store::update_settings(|s| s.eq_preset = p.to_string());
+        }
     }
 
     pub fn toggle_mute(&mut self) {
@@ -1784,7 +2107,7 @@ impl Player {
         if let Some(m) = &self.mpv {
             m.set_f64("speed", s);
         }
-        if store::settings_snapshot().remember_speed_per_channel {
+        if !self.session_scoped && store::settings_snapshot().remember_speed_per_channel {
             if let Some(c) = &self.channel_id {
                 store::set_channel_speed(c, s);
             }
@@ -1809,7 +2132,7 @@ impl Player {
 
     pub fn screenshot(&mut self, cx: &mut Context<Self>) {
         if let Some(m) = &self.mpv {
-            let dir = dirs::picture_dir().unwrap_or_else(std::env::temp_dir).join("Stream Tube");
+            let dir = dirs::picture_dir().unwrap_or_else(std::env::temp_dir).join("TiyaTube");
             let _ = std::fs::create_dir_all(&dir);
             let name = format!(
                 "{}-{}.png",

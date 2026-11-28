@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=TiyaTube
+GenericName=YouTube Client
+Comment=A fast, native YouTube desktop client with SponsorBlock, DeArrow and Return YouTube Dislike
+Exec=tiyatube %u
+Icon=tiyatube
+Terminal=false
+Categories=AudioVideo;Video;Network;
+Keywords=youtube;video;music;player;
+MimeType=x-scheme-handler/tiyatube;x-scheme-handler/streamtube;
+StartupWMClass=com.tiyatube.desktop

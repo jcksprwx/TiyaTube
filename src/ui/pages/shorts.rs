@@ -313,7 +313,7 @@ impl ShortsPage {
         };
         self.comments = Some(Load::Loading);
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || innertube::comments(&token)).await;
+            let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |t, cx| {
                 if t.comments_for == id {
                     let sort = t.meta.get(&id).map(|w| w.comments_sort.clone()).unwrap_or_default();
@@ -344,7 +344,7 @@ impl ShortsPage {
         }
         let id = self.comments_for.clone();
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || innertube::comments(&token)).await;
+            let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |t, cx| {
                 t.comments_more = false;
                 if t.comments_for != id {
@@ -383,7 +383,7 @@ impl ShortsPage {
             self.replies.insert(comment_id.clone(), Load::Loading);
         }
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || innertube::comments(&token)).await;
+            let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |t, cx| {
                 // closed while loading: leave it closed
                 if !t.replies.contains_key(&comment_id) {
@@ -485,7 +485,7 @@ impl ShortsPage {
                             .text_xs()
                             .text_color(p.text2)
                             .child(div().flex().items_center().gap_1().child(icon("thumbs-up").size_4().text_color(p.text2)).child(c.likes.clone()))
-                            .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(rgb(0xff0033))))
+                            .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(p.accent)))
                             .children(toggle),
                     ),
             )
@@ -546,10 +546,12 @@ impl ShortsPage {
                 .font_weight(FontWeight::MEDIUM)
                 .bg(p.chip)
                 .text_color(p.text)
-                .cursor_pointer()
-                .hover(move |s| s.bg(p.hover))
                 .child(label)
-                .when_some(tok, |d, tok| d.on_click(cx.listener(move |t, _, _, cx| t.load_comment_page(tok.clone(), false, cx))))
+                .when_some(tok, |d, tok| {
+                    d.cursor_pointer()
+                        .hover(move |s| s.bg(p.hover))
+                        .on_click(cx.listener(move |t, _, _, cx| t.load_comment_page(tok.clone(), false, cx)))
+                })
         };
         let header = div()
             .flex()

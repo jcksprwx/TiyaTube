@@ -64,6 +64,7 @@ pub struct WatchPage {
     related_more_loading: bool,
     scroll: ScrollHandle,
     local_playlist: Option<(i64, String, Vec<VideoItem>)>,
+    local_media: Option<crate::local_library::LocalMedia>,
     /// the queue list; it opens scrolled to the video playing (each video is a
     /// new page, so its scroll position isn't kept)
     queue_scroll: ScrollHandle,
@@ -116,9 +117,13 @@ impl WatchPage {
             let name = store::playlists().into_iter().find(|p| p.id == lp).map(|p| p.name).unwrap_or_default();
             local_playlist = Some((lp, name, store::playlist_items(lp)));
         }
+        let local_media = crate::local_library::parse_video_id(&id).and_then(crate::local_library::media_by_id);
         let playing = pl.read(cx).video.as_ref().map(|v| v.id.clone());
         if playing.as_deref() != Some(id.as_str()) {
-            let stub = VideoItem { id: id.clone(), thumbnail: innertube::default_thumb(&id), ..Default::default() };
+            let stub = local_media
+                .as_ref()
+                .map(|m| m.to_video_item())
+                .unwrap_or_else(|| VideoItem { id: id.clone(), thumbnail: innertube::default_thumb(&id), ..Default::default() });
             pl.update(cx, |p, cx| {
                 // keep queue if this video is in it
                 if p.queue_pos.and_then(|pos| p.queue.get(pos)).is_some_and(|v| v.id == id) {
@@ -166,6 +171,7 @@ impl WatchPage {
             related_more_loading: false,
             scroll: ScrollHandle::new(),
             local_playlist,
+            local_media,
             queue_scroll,
             queue_scrolled_to,
             queue_scroll_pending: false,
@@ -424,6 +430,12 @@ impl WatchPage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        if let Some(lid) = crate::local_library::parse_video_id(&self.id) {
+            self.local_media = crate::local_library::media_by_id(lid);
+            self.info = Load::Ready(WatchInfo::default());
+            cx.notify();
+            return;
+        }
         let id = self.id.clone();
         let pid = self.playlist_id.clone().filter(|p| !p.starts_with("local:"));
         self.counted_rating = store::rating(&self.id);
@@ -714,7 +726,7 @@ impl WatchPage {
         let video_item = player(cx).read(cx).video.clone().unwrap_or_else(|| VideoItem { id: w.id.clone(), title: w.title.clone(), ..Default::default() });
         let cid = w.channel.id.clone();
         let title = if s.dearrow_titles {
-            services::branding_cached(&w.id).flatten().and_then(|b| b.title).unwrap_or(w.title.clone())
+            crate::ui::cards::branded(&video_item, cx).0
         } else {
             w.title.clone()
         };
@@ -1173,7 +1185,7 @@ impl WatchPage {
                                 d.child(pill(SharedString::from(format!("comment-reply-{}", id)), None, "Reply", cx)
                                     .on_click(cx.listener(move |this, _, window, cx| this.compose_comment(Some(id.clone()), params.clone(), window, cx))))
                             })
-                            .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(rgb(0xff0033)))),
+                            .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(p.accent))),
                     )
                     .children(self.comment_editor(Some(&c.id), cx))
                     .when_some(token.filter(|_| !is_reply), |d, tok| {
@@ -1873,6 +1885,122 @@ impl WatchPage {
         }
         col.into_any_element()
     }
+
+    fn render_local_info(&mut self, media: &crate::local_library::LocalMedia, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = pal(cx);
+        let m = crate::local_library::media_by_id(media.id).unwrap_or_else(|| media.clone());
+        self.local_media = Some(m.clone());
+        let fav = m.favorite;
+        let media_id = m.id;
+        let path_reveal = m.path.clone();
+        let meta_parts: Vec<String> = [
+            Some(m.quality_badge()),
+            (!m.video_codec.is_empty()).then(|| m.video_codec.clone()),
+            (!m.audio_codec.is_empty()).then(|| m.audio_codec.clone()),
+            (m.file_size > 0).then(|| format!("{:.1} MB", m.file_size as f64 / 1_048_576.0)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .pt_3()
+            .child(selectable_text(SharedString::from(format!("lwatch-title-{}", m.id)), m.title.clone()).text_xl().font_weight(FontWeight::BOLD).text_color(p.text))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .when(!m.subtitle_label().is_empty(), |d| {
+                                d.child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).child(m.subtitle_label()))
+                            })
+                            .children(meta_parts.into_iter().map(|tag| {
+                                div().px_2().py_0p5().rounded_md().bg(p.chip).text_xs().text_color(p.text2).child(tag)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                pill("lw-fav", Some("heart"), if fav { "Favourited" } else { "Favourite" }, cx).on_click(cx.listener(move |this, _, _, cx| {
+                                    crate::local_library::toggle_favorite(media_id);
+                                    this.local_media = crate::local_library::media_by_id(media_id);
+                                    cx.notify();
+                                })),
+                            )
+                            .child(
+                                pill("lw-pl", Some("list-plus"), "Add to playlist", cx).on_click(move |ev: &ClickEvent, window, cx| {
+                                    let pls = crate::local_library::list_playlists();
+                                    let mut items: Vec<crate::ui::app::MenuItem> = pls
+                                        .into_iter()
+                                        .map(|pl| {
+                                            crate::ui::app::MenuItem::new("list-video", pl.name, move |_, cx| {
+                                                crate::local_library::add_to_playlist(pl.id, media_id);
+                                                toast(cx, crate::i18n::t("Saved to playlist"));
+                                            })
+                                        })
+                                        .collect();
+                                    items.push(crate::ui::app::MenuItem::new("plus", crate::i18n::t("New playlist"), move |window, cx| {
+                                        crate::ui::app::prompt_text("New playlist", "Playlist name", window, cx, move |name, _, cx| {
+                                            let pid = crate::local_library::create_playlist(&name);
+                                            if pid > 0 {
+                                                crate::local_library::add_to_playlist(pid, media_id);
+                                                toast(cx, crate::i18n::t("Saved to playlist"));
+                                            }
+                                        });
+                                    }));
+                                    open_menu(ev.position(), items, window, cx);
+                                }),
+                            )
+                            .child(
+                                pill("lw-pop", Some("app-window"), "New window", cx).on_click({
+                                    let v_pop = m.to_video_item();
+                                    let pl_pop = self.player.clone();
+                                    move |_, _, cx| {
+                                        let pos = {
+                                            let r = pl_pop.read(cx);
+                                            (r.video.as_ref().is_some_and(|v| v.id == v_pop.id) && r.time > 1.0).then_some(r.time)
+                                        };
+                                        crate::window_manager::open_video_window(v_pop.clone(), pos, cx);
+                                    }
+                                }),
+                            )
+                            .child(
+                                pill("lw-reveal", Some("folder-open"), "Reveal", cx).on_click(move |_, _, cx| {
+                                    crate::ui::app::reveal_in_folder(&path_reveal, cx);
+                                }),
+                            )
+                            .child(
+                                pill("lw-back", Some("film"), "Local media", cx).on_click(|_, window, cx| {
+                                    navigate(Route::LocalMedia, window, cx);
+                                }),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .p_3()
+                    .rounded_xl()
+                    .bg(p.surface)
+                    .text_xs()
+                    .text_color(p.text2)
+                    .child(selectable_text(SharedString::from(format!("lw-path-{}", m.id)), m.path.clone())),
+            )
+            .into_any_element()
+    }
 }
 
 impl Render for WatchPage {
@@ -1921,14 +2049,18 @@ impl Render for WatchPage {
             Load::Ready(w) => Some(w.clone()),
             _ => None,
         };
-        let primary_info: AnyElement = match (&self.info, &info) {
-            (_, Some(w)) => {
-                let i = self.render_info(w, cx);
-                let c = self.render_comments(w, cx);
-                div().flex().flex_col().child(i).child(c).into_any_element()
+        let primary_info: AnyElement = if let Some(media) = self.local_media.clone() {
+            self.render_local_info(&media, window, cx)
+        } else {
+            match (&self.info, &info) {
+                (_, Some(w)) => {
+                    let i = self.render_info(w, cx);
+                    let c = self.render_comments(w, cx);
+                    div().flex().flex_col().child(i).child(c).into_any_element()
+                }
+                (Load::Error(e), _) => selectable_text("watch-err", tf!("Could not load video details: {0}", e)).py_4().text_color(p.text2).into_any_element(),
+                _ => spinner(cx).into_any_element(),
             }
-            (Load::Error(e), _) => selectable_text("watch-err", tf!("Could not load video details: {0}", e)).py_4().text_color(p.text2).into_any_element(),
-            _ => spinner(cx).into_any_element(),
         };
         let chapters_panel = self.render_chapters_panel(cx);
         let queue_panel = self.render_queue_panel(window, cx);

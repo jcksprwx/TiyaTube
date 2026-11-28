@@ -1,8 +1,10 @@
 [package]
-name = "streamtube"
-version = "1.0.2"
+name = "tiyatube"
+version = "1.0.0"
 edition = "2024"
-description = "A YouTube desktop client in Rust + GPUI with SponsorBlock, DeArrow, RYD, local subscriptions & more"
+authors = ["Rituraj"]
+description = "TiyaTube — a premium native YouTube & local media desktop client in Rust + GPUI by Rituraj"
+repository = "https://github.com/jcksprwx/TiyaTube"
 license = "MIT"
 
 [dependencies]

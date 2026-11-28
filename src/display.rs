@@ -2,7 +2,7 @@
 //!
 //! Some Wayland compositors (ChromeOS's Linux container among them) accept the
 //! window but never show it. X11, through XWayland, works there. The choice is:
-//! `STREAMTUBE_BACKEND=x11|wayland` if set, else the "Display server" setting,
+//! `TIYATUBE_BACKEND=x11|wayland` if set, else the "Display server" setting,
 //! else X11 inside ChromeOS and Wayland elsewhere. If a Wayland window still
 //! hasn't drawn anything after a while, the app restarts itself on X11 and keeps
 //! that setting.
@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// Set once the main window has drawn its first frame.
 static DRAWN: AtomicBool = AtomicBool::new(false);
 /// Set in the environment of a copy started by the fallback.
-const RELAUNCHED: &str = "STREAMTUBE_RELAUNCHED";
+const RELAUNCHED: &str = "TIYATUBE_RELAUNCHED";
 /// How long a Wayland window may take to show up before falling back.
 #[cfg(target_os = "linux")]
 const GRACE: std::time::Duration = std::time::Duration::from_secs(12);
@@ -35,7 +35,7 @@ pub fn choose() {
         // only one of them is available: nothing to choose
         return;
     }
-    let forced = std::env::var("STREAMTUBE_BACKEND").unwrap_or_default().to_lowercase();
+    let forced = std::env::var("TIYATUBE_BACKEND").or_else(|_| std::env::var("STREAMTUBE_BACKEND")).unwrap_or_default().to_lowercase();
     let setting = crate::store::settings_snapshot().display_server.clone();
     let use_x11 = match forced.as_str() {
         "x11" => true,
@@ -56,7 +56,7 @@ pub fn choose() {
         if DRAWN.load(Ordering::Relaxed) {
             return;
         }
-        eprintln!("Stream Tube: the Wayland window didn't appear; restarting on X11 (Settings → Backend & network → Display server)");
+        eprintln!("TiyaTube: the Wayland window didn't appear; restarting on X11 (Settings → Backend & network → Display server)");
         crate::store::update_settings(|s| s.display_server = "x11".into());
         let Ok(exe) = std::env::current_exe() else { return };
         let started = std::process::Command::new(exe)

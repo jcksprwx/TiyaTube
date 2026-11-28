@@ -166,7 +166,7 @@ const LIBRARY_NAMES: &[&str] = &["libmpv.so.2", "libmpv.so.1", "libmpv.so"];
 
 #[cfg(windows)]
 pub(super) const MISSING_WINDOWS_MPV: &str =
-    "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening streamtube.exe, or use the Windows installer.";
+    "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening tiyatube.exe, or use the Windows installer.";
 
 /// Linux lookup order for libmpv.
 ///
@@ -321,7 +321,7 @@ mod linux_loader_tests {
     use std::path::{Path, PathBuf};
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("streamtube-mpv-{name}"));
+        let d = std::env::temp_dir().join(format!("tiyatube-mpv-{name}"));
         let _ = std::fs::remove_dir_all(&d);
         // "bin" must exist: is_file() follows bin/../lib, and .. needs the real parent
         std::fs::create_dir_all(d.join("bin")).unwrap();
@@ -517,12 +517,19 @@ impl Mpv {
                 return Err(anyhow!("mpv_create failed"));
             }
             for (k, v) in options {
-                let k = CString::new(*k)?;
-                let v = CString::new(*v)?;
+                let Ok(k) = CString::new(*k) else {
+                    (f.terminate_destroy)(h);
+                    return Err(anyhow!("invalid mpv option key"));
+                };
+                let Ok(v) = CString::new(*v) else {
+                    (f.terminate_destroy)(h);
+                    return Err(anyhow!("invalid mpv option value"));
+                };
                 (f.set_option_string)(h, k.as_ptr(), v.as_ptr());
             }
             let rc = (f.initialize)(h);
             if rc < 0 {
+                (f.terminate_destroy)(h);
                 return Err(anyhow!("mpv_initialize failed: {}", err_str(rc)));
             }
             for (i, (name, fmt)) in OBSERVED.iter().enumerate() {
@@ -812,6 +819,22 @@ impl Mpv {
             eprintln!("[mpv] slow get {name}: {:?} on {:?}", t.elapsed(), std::thread::current().name());
         }
         (rc >= 0).then_some(v)
+    }
+
+    pub fn get_i64(&self, name: &str) -> Option<i64> {
+        let (_, f) = lib().ok()?;
+        let n = CString::new(name).ok()?;
+        let mut v: i64 = 0;
+        let rc = unsafe { (f.get_property)(self.h.0, n.as_ptr(), MPV_FORMAT_INT64, &mut v as *mut i64 as *mut c_void) };
+        (rc >= 0).then_some(v)
+    }
+
+    pub fn get_flag(&self, name: &str) -> Option<bool> {
+        let (_, f) = lib().ok()?;
+        let n = CString::new(name).ok()?;
+        let mut v: c_int = 0;
+        let rc = unsafe { (f.get_property)(self.h.0, n.as_ptr(), MPV_FORMAT_FLAG, &mut v as *mut c_int as *mut c_void) };
+        (rc >= 0).then_some(v != 0)
     }
 
     pub fn get_string(&self, name: &str) -> Option<String> {

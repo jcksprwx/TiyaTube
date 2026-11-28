@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Stream Tube" width="120">
+  <img src="assets/logo.png" alt="TiyaTube" width="120">
 </p>
 
-<h1 align="center">Stream Tube</h1>
+<h1 align="center">TiyaTube</h1>
 
 <p align="center">
   A native YouTube client for Windows and Linux, written in Rust.<br>
@@ -11,14 +11,10 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
-  <img src="https://img.shields.io/github/v/release/Avaneesh-Inamdar/Stream-Tube-Desktop?include_prereleases&sort=semver&label=release" alt="Latest release">
-  <a href="https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases"><img src="https://img.shields.io/github/downloads/Avaneesh-Inamdar/Stream-Tube-Desktop/total?label=downloads&color=FF0033&cacheSeconds=3600" alt="Total downloads"></a>
+  <img src="https://img.shields.io/github/v/release/jcksprwx/TiyaTube?include_prereleases&sort=semver&label=release" alt="Latest release">
+  <a href="https://github.com/jcksprwx/TiyaTube/releases"><img src="https://img.shields.io/github/downloads/jcksprwx/TiyaTube/total?label=downloads&color=FF0033&cacheSeconds=3600" alt="Total downloads"></a>
   <img src="https://img.shields.io/badge/built%20with-Rust-B7410E" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/home.png" alt="Home feed" width="900">
 </p>
 
 ## Why
@@ -26,7 +22,7 @@
 I wanted YouTube on my desktop without keeping a browser tab open, and without the
 ads, autoplaying junk and sponsor reads. The existing options were either Electron
 apps or web frontends that break every other week.
-Stream Tube is a single native app: the UI is drawn on the GPU with
+TiyaTube is a single native app: the UI is drawn on the GPU with
 [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), and video
 goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 
@@ -60,9 +56,9 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 - Keeps playing when minimized, or pauses and resumes when you come back. On Windows, active video playback keeps the display awake.
 - Windows media controls can pause playback, resume it and move through the video queue.
 - Music: signed in, *Explore → Music* shows YouTube's music picks for your account, and each song plays on as its mix. Music mode, offered when a mix starts or from the player's note button, works like YouTube Music: a player bar along the bottom of every page and a *Now playing* view with the cover art or the video beside what plays next.
-- On Windows, *Settings → General → Minimize to tray* keeps Stream Tube in the notification area when you minimize or close the window. Use the tray icon to reopen or quit the app.
+- On Windows, *Settings → General → Minimize to tray* keeps TiyaTube in the notification area when you minimize or close the window. Use the tray icon to reopen or quit the app.
 - Start *Cast over LAN* in Settings and open the temporary link on a phone on the same trusted network. If the desktop has more than one local address, choose the one on your phone's network. Paste a YouTube video link to play it on the desktop.
-- Turn on *Independent tab playback* and restart Stream Tube to play up to three tabs at once. Each tab keeps its own queue. Background tabs play audio, and a tab with a floating picture-in-picture window keeps showing video there.
+- Turn on *Independent tab playback* and restart TiyaTube to play up to three tabs at once. Each tab keeps its own queue. Background tabs play audio, and a tab with a floating picture-in-picture window keeps showing video there.
 - Live streams with live chat (Top chat or every message), and chatting when signed in
 - Shorts in a vertical player that moves to the next one by itself, or open them in the regular player. Shorts comments open their replies as threads too
 - Hold Space or press and hold the main video to play at 2x
@@ -96,11 +92,11 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 
 **Your data stays yours**
 - Subscriptions can live locally. The feed is built by fetching each channel directly, no account needed
-- Sign in with your Google account to get your own Home feed, subscriptions, playlists, likes and subscribe button. Stream Tube opens youtube.com/activate in your default browser with the sign-in code already filled in, so you only pick your account and allow access. Stream Tube imports your YouTube watch history and recent searches automatically after sign-in
+- Sign in with your Google account to get your own Home feed, subscriptions, playlists, likes and subscribe button. TiyaTube opens youtube.com/activate in your default browser with the sign-in code already filled in, so you only pick your account and allow access. TiyaTube imports your YouTube watch history and recent searches automatically after sign-in
 - Sign in to YouTube to open Watch later, Liked videos and any account Favorites playlist from the sidebar. The local playlists are available in Library.
 - Signed in, a video that asks to confirm you're not a bot, or an age-restricted one, plays through YouTube's TV client as your account. Other videos start through the faster default client, and your views still reach the account. The JavaScript puzzles in YouTube's stream URLs are solved with the scripts from [yt-dlp/ejs](https://github.com/yt-dlp/ejs) in a built-in QuickJS engine, or in [Deno](https://deno.com) or [Node.js](https://nodejs.org) when one is installed, which is a few times faster
-- Videos you watch in Stream Tube and the positions you stop at go back to your YouTube account through the same sign-in, so other devices resume where you left off. If you prefer, connect a browser session instead under *Settings → General → YouTube watch history*: sign in with a fresh browser profile (Chrome, Edge, Brave or Chromium) that is deleted afterwards, or load a `cookies.txt` file
-- Your YouTube watch history refreshes in the background and when you return to Stream Tube
+- Videos you watch in TiyaTube and the positions you stop at go back to your YouTube account through the same sign-in, so other devices resume where you left off. If you prefer, connect a browser session instead under *Settings → General → YouTube watch history*: sign in with a fresh browser profile (Chrome, Edge, Brave or Chromium) that is deleted afterwards, or load a `cookies.txt` file
+- Your YouTube watch history refreshes in the background and when you return to TiyaTube
 - History, watch later, favourites and playlists are stored in a local SQLite database, and you can pause or clear history at any time
 - Import from YouTube Takeout, NewPipe, FreeTube or OPML. Export to NewPipe JSON, YouTube CSV, OPML or a full backup
 
@@ -111,8 +107,8 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 - yt-dlp and FFmpeg can be fetched from inside the app, on Windows and Linux (*Settings → Downloads*), with a progress bar, so nothing has to be installed by hand
 
 **Open from the browser**
-- The [Stream Tube userscript](userscript/stream-tube.user.js) adds an *Open in Stream Tube* button to youtube.com (or press Alt+S). The video continues in the app from where you were. Install it with Tampermonkey or Violentmonkey; it can also send every video to the app by itself
-- `streamtube://open?url=<YouTube link>` links open the app, which is set up when you install it (or the first time the portable build runs)
+- The [TiyaTube userscript](userscript/tiyatube.user.js) adds an *Open in TiyaTube* button to youtube.com (or press Alt+S). The video continues in the app from where you were. Install it with Tampermonkey or Violentmonkey; it can also send every video to the app by itself
+- `tiyatube://open?url=<YouTube link>` links open the app, which is set up when you install it (or the first time the portable build runs)
 
 **Network**
 - A proxy setting (HTTP or SOCKS) that covers browsing, playback, thumbnails, downloads and sign-in
@@ -127,46 +123,28 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 - Smooth page, dialog and menu transitions, and mouse-wheel scrolling that glides instead of jumping
 - Scrollbars you can drag (shown on hover, or always), and pages scroll from the keyboard too: Page Up/Down, Home/End, the arrow keys and Space
 
+**TiyaTube Additions (v1.0.0)**
+- **Native Local Media Library**: Import individual files or recursively scan folders (MP4, MKV, MOV, AVI, WebM, MP3, FLAC, WAV, AAC, M4A) into SQLite with cached thumbnails, sidecar subtitles, playlists, favourites, resume playback, search/sort, grid/list views, and missing-file detection.
+- **Advanced Keyboard Shortcut Manager**: Customize 50 actions across General, Player, Local Library, and Multi-Window under *Settings → Keyboard Shortcuts* with Default/Media/Custom profiles, conflict detection, and JSON import/export.
+- **Multiple Independent Native Player Windows**: Open concurrent GPUI player windows (default max 3, configurable 1–6), each with an isolated `libmpv` instance, queue, position, speed, volume, subtitles, audio track, always-on-top pin, and fullscreen.
+- **Theme Studio & Enhanced Sidebar**: 4 theme modes (Dark, Light, Windows system, Custom), 6 presets (TiyaTube Red, Midnight, Violet, Ocean, Light, Windows Native), 9 customizable color tokens, layout density, sidebar width, card/thumbnail radii, JSON import/export, and 12-item sidebar navigation.
+
 **Keeps itself up to date**
-- Checks for new releases at startup and installs them in one click, and can update yt-dlp for you. Every download is checked against its SHA-256 before it is used
-
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/live.png" alt="Live stream with live chat"></td>
-    <td><img src="docs/screenshots/search.png" alt="Search results"></td>
-  </tr>
-  <tr>
-    <td align="center">Live streams with chat</td>
-    <td align="center">Search</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/settings.png" alt="General settings"></td>
-    <td><img src="docs/screenshots/sponsorblock.png" alt="SponsorBlock settings"></td>
-  </tr>
-  <tr>
-    <td align="center">Settings</td>
-    <td align="center">SponsorBlock and DeArrow</td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/stats.png" alt="Stats for nerds" width="60%"><br>Stats for nerds</td>
-  </tr>
-</table>
+- Automatically checks GitHub Releases (`https://api.github.com/repos/jcksprwx/TiyaTube/releases/latest`, with pre-release fallback) at startup or via *Settings → About*, verifies SHA-256 checksums, and supports one-click updates on Windows (plus `yt-dlp` updates).
 
 ## Install
 
-Get the latest build from the [Releases page](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases).
+Get the latest build from the [Releases page](https://github.com/jcksprwx/TiyaTube/releases).
 This is an early alpha, so expect rough edges.
 
-**Windows 10/11 (64-bit)**: run `StreamTube-<version>-setup.exe`. It installs for
+**Windows 10/11 (64-bit)**: run `TiyaTube-Setup.exe`. It installs for
 your user only, so no administrator prompt, and the app updates itself when a new
 release comes out (*Settings → About*).
 To run it without installing, choose *Extract All* on
-`StreamTube-<version>-windows-x64.zip`, then open `streamtube.exe` in the extracted
+`TiyaTube-<version>-windows-x64.zip`, then open `tiyatube.exe` in the extracted
 folder with `libmpv-2.dll` beside it. It doesn't need the Visual C++ runtime.
 After you extract a build with portable update support, use *Settings → About*
-for future updates. Stream Tube replaces the app files in that folder and
+for future updates. TiyaTube replaces the app files in that folder and
 restarts with the same settings and history.
 Older PCs whose graphics driver has no Vulkan support (for example Intel HD 4000)
 work too: the app carries its own Vulkan loader for libmpv and uses it only when
@@ -175,24 +153,24 @@ Windows doesn't have one.
 **Debian, Ubuntu, Mint**: install the `.deb`. This also installs libmpv:
 
 ```sh
-sudo apt install ./streamtube_1.0.2_amd64.deb
+sudo apt install ./tiyatube_1.0.0_amd64.deb
 ```
 
 **Fedora, openSUSE**: install the `.rpm`:
 
 ```sh
-sudo dnf install ./streamtube-1.0.2.x86_64.rpm
+sudo dnf install ./tiyatube-1.0.0.x86_64.rpm
 ```
 
 **Any Linux (x86_64), nothing to install**: download the AppImage, make it executable
 and run it. libmpv is inside, so video plays without installing anything else:
 
 ```sh
-chmod +x StreamTube-1.0.2-x86_64.AppImage
-./StreamTube-1.0.2-x86_64.AppImage
+chmod +x TiyaTube-1.0.0-x86_64.AppImage
+./TiyaTube-1.0.0-x86_64.AppImage
 ```
 
-**Other Linux (x86_64), installed for your user**: unpack `StreamTube-<version>-linux-x86_64.tar.gz` and run
+**Other Linux (x86_64), installed for your user**: unpack `TiyaTube-<version>-linux-x86_64.tar.gz` and run
 `./install.sh`. It puts the app in `~/.local/bin` and adds a menu entry.
 Video plays through libmpv, so install it if you don't have it:
 
@@ -201,16 +179,6 @@ sudo apt install libmpv2      # Debian 12+, Ubuntu 24.04+ (Ubuntu 22.04: libmpv1
 sudo dnf install mpv-libs     # Fedora
 sudo pacman -S mpv            # Arch
 ```
-
-**macOS (Apple Silicon), unofficial.** Releases may include a
-`StreamTube-<version>-macos-arm64-UNOFFICIAL.zip`. It is built from the
-[`community/macos-apple-silicon`](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/tree/community/macos-apple-silicon)
-branch, contributed by [William Wessex](https://github.com/wwessex). I don't have a
-Mac, so keeping that branch up to date and packaging it is done with the help of AI.
-It is **not tested on a real Mac by the maintainer** and isn't supported: use it at
-your own risk.
-It needs `brew install mpv`, and since it isn't notarised, macOS will warn before
-opening it.
 
 Downloads above 360p need yt-dlp and FFmpeg. The app offers to fetch both the first
 time you need them, on Windows and Linux, or get them any time from *Settings → Downloads*.
@@ -224,7 +192,7 @@ and each file has a signed build provenance attestation that ties it to the work
 run that built it. With the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify StreamTube-1.0.2-setup.exe --repo Avaneesh-Inamdar/Stream-Tube-Desktop
+gh attestation verify TiyaTube-Setup.exe --repo jcksprwx/TiyaTube
 ```
 
 Check a download against those before running it. The in-app updater also checks
@@ -245,18 +213,18 @@ You need:
 Then:
 
 ```powershell
-git clone https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop.git
-cd Stream-Tube-Desktop
+git clone https://github.com/jcksprwx/TiyaTube.git
+cd TiyaTube
 cargo build --release
 ```
 
-The executable ends up at `target\release\streamtube.exe`. To run it somewhere
+The executable ends up at `target\release\tiyatube.exe`. To run it somewhere
 else, copy `libmpv-2.dll` next to it.
 
 To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run:
 
 ```powershell
-ISCC.exe /DAppVersion=1.0.2 installer\streamtube.iss
+ISCC.exe /DAppVersion=1.0.0 installer\tiyatube.iss
 ```
 
 It lands in `dist\`. On Linux, install the packages listed in
@@ -264,15 +232,15 @@ It lands in `dist\`. On Linux, install the packages listed in
 
 ## Where things are stored
 
-History and subscriptions go in `%APPDATA%\StreamTube\streamtube.db` on
-Windows and `~/.local/share/StreamTube/streamtube.db` on Linux. Settings (content
+History and subscriptions go in `%APPDATA%\TiyaTube\tiyatube.db` on
+Windows and `~/.local/share/TiyaTube/tiyatube.db` on Linux. Settings (content
 filters, SponsorBlock choices and everything else) are kept in `settings.json` in the
 same folder, so they survive updates and signing out. If the database is ever
 damaged, it is rebuilt from what can still be read at the next start, and the
-damaged file is kept beside it. Set `STREAMTUBE_DATA_DIR` to keep everything
+damaged file is kept beside it. Set `TIYATUBE_DATA_DIR` to keep everything
 somewhere else (for example a portable copy).
-If you used the app back when it was called Ferrotube, your old data is moved
-over automatically on first launch.
+If you used Stream Tube (`%APPDATA%\StreamTube`) or Ferrotube before, your data
+is safely copied to TiyaTube on first launch without deleting the original files.
 
 ## Project layout
 
@@ -299,7 +267,7 @@ what makes a PR easy to merge, and what won't be accepted.
 
 ## Credits
 
-Stream Tube leans on a lot of other people's work:
+TiyaTube is developed and maintained by **Rituraj** ([jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), built upon Stream Tube Desktop by [Avaneesh Inamdar](https://github.com/Avaneesh-Inamdar) and leaning on a lot of other people's work:
 [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp),
 [SponsorBlock](https://sponsor.ajay.app), [DeArrow](https://dearrow.ajay.app),
 [Return YouTube Dislike](https://returnyoutubedislike.com),
@@ -307,7 +275,7 @@ Stream Tube leans on a lot of other people's work:
 [Archive Team](https://wiki.archiveteam.org/index.php/YouTube/Annotations).
 
 Thanks also to everyone who has sent fixes and features; each release's notes name
-who did what, and the full list is on the [contributors page](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/graphs/contributors).
+who did what, and the full list is on the [contributors page](https://github.com/jcksprwx/TiyaTube/graphs/contributors).
 
 It's an independent project and isn't affiliated with or endorsed by YouTube or Google.
 

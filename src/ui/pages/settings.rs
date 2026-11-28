@@ -8,6 +8,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 #[derive(Clone, Copy, PartialEq)]
 enum Section {
     General,
+    ThemeStudio,
     Player,
     Premium,
     Tweaks,
@@ -17,12 +18,14 @@ enum Section {
     Privacy,
     Network,
     Downloads,
+    Shortcuts,
     Data,
     About,
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
-    (Section::General, "General", "palette"),
+    (Section::General, "General", "settings"),
+    (Section::ThemeStudio, "Theme Studio", "palette"),
     (Section::Player, "Player", "circle-play"),
     (Section::Premium, "Premium features", "sparkles"),
     (Section::Tweaks, "Tweaks", "sliders-horizontal"),
@@ -32,6 +35,7 @@ const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::Privacy, "Privacy", "lock"),
     (Section::Network, "Backend & network", "network"),
     (Section::Downloads, "Downloads", "download"),
+    (Section::Shortcuts, "Keyboard Shortcuts", "keyboard"),
     (Section::Data, "Import / export", "database"),
     (Section::About, "About", "info"),
 ];
@@ -40,7 +44,15 @@ pub struct SettingsPage {
     section: Section,
     scroll: ScrollHandle,
     inputs: Vec<(&'static str, &'static str, Entity<InputState>)>,
+    theme_hex_inputs: Vec<(&'static str, Entity<InputState>)>,
+    loaded_theme_sig: String,
     keyword: Entity<InputState>,
+    shortcut_search: Entity<InputState>,
+    shortcut_category: Option<crate::shortcuts::ShortcutCategory>,
+    editing_shortcut: Option<crate::shortcuts::ShortcutAction>,
+    shortcut_error: Option<String>,
+    shortcut_conflict: Option<(crate::shortcuts::ShortcutAction, crate::shortcuts::KeyChord, Vec<crate::shortcuts::ShortcutAction>)>,
+    shortcut_focus: FocusHandle,
     ytdlp_version: Option<String>,
     /// whether FFmpeg was found (None until checked)
     ffmpeg_found: Option<bool>,
@@ -87,7 +99,13 @@ impl SettingsPage {
                 if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
                     let v = st.read(cx).value().trim().to_string();
                     let changed = key == "sb_user_id" && v != store::settings_snapshot().sb_user_id;
-                    store::update_settings(|s| setter(s, v));
+                    let mark_download_dir = key == "download_dir" && !v.is_empty();
+                    store::update_settings(|s| {
+                        setter(s, v);
+                        if mark_download_dir {
+                            s.download_dir_chosen = true;
+                        }
+                    });
                     if changed {
                         this.load_sb_stats(cx);
                     }
@@ -119,11 +137,64 @@ impl SettingsPage {
                 cx.notify();
             }
         }));
+        let shortcut_search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter shortcuts by action or key…"));
+        subs.push(cx.subscribe_in(&shortcut_search, window, |_, _, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Change) {
+                cx.notify();
+            }
+        }));
+        let shortcut_focus = cx.focus_handle();
+        let active_theme = crate::theme::resolve_active_theme(true);
+        let theme_token_defs: &[(&'static str, fn(&crate::theme::ThemeDefinition) -> u32, fn(&mut crate::theme::ThemeDefinition, u32))] = &[
+            ("primary_accent", |t| t.primary_accent, |t, v| t.primary_accent = v),
+            ("secondary_accent", |t| t.secondary_accent, |t, v| t.secondary_accent = v),
+            ("background", |t| t.background, |t, v| t.background = v),
+            ("sidebar", |t| t.sidebar, |t, v| t.sidebar = v),
+            ("cards", |t| t.cards, |t, v| t.cards = v),
+            ("text", |t| t.text, |t, v| t.text = v),
+            ("borders", |t| t.borders, |t, v| t.borders = v),
+            ("hover", |t| t.hover, |t, v| t.hover = v),
+            ("selection", |t| t.selection, |t, v| t.selection = v),
+        ];
+        let mut theme_hex_inputs = Vec::new();
+        for &(key, get, set_tok) in theme_token_defs {
+            let initial_hex = crate::theme::format_hex_color(get(&active_theme));
+            let st = cx.new(|cx| {
+                let mut i = InputState::new(window, cx).placeholder("#RRGGBB");
+                i.set_value(initial_hex, window, cx);
+                i
+            });
+            subs.push(cx.subscribe_in(&st, window, move |this: &mut Self, st, ev: &InputEvent, window, cx| {
+                if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                    let raw = st.read(cx).value().to_string();
+                    if let Some(color) = crate::theme::parse_hex_color(&raw) {
+                        let formatted = crate::theme::format_hex_color(color);
+                        st.update(cx, |i, cx| i.set_value(formatted, window, cx));
+                        crate::theme::edit_active_theme(|def| set_tok(def, color));
+                        this.loaded_theme_sig.clear();
+                        apply_theme(Some(window), cx);
+                        crate::ui::app_icon::apply(cx);
+                        crate::ui::app::refresh_all_pages(cx);
+                    } else if matches!(ev, InputEvent::PressEnter { .. }) {
+                        toast(cx, t("Invalid hex color (expected #RRGGBB)"));
+                    }
+                }
+            }));
+            theme_hex_inputs.push((key, st));
+        }
         let mut page = Self {
             section: Section::General,
             scroll: ScrollHandle::new(),
             inputs,
+            theme_hex_inputs,
+            loaded_theme_sig: theme_signature(&active_theme),
             keyword,
+            shortcut_search,
+            shortcut_category: None,
+            editing_shortcut: None,
+            shortcut_error: None,
+            shortcut_conflict: None,
+            shortcut_focus,
             ytdlp_version: None,
             ffmpeg_found: None,
             tools_gen: crate::downloads::tools_generation(),
@@ -188,13 +259,68 @@ impl SettingsPage {
     fn input(&self, key: &str) -> Entity<InputState> {
         self.inputs.iter().find(|(k, _, _)| *k == key).map(|(_, _, e)| e.clone()).unwrap()
     }
+
+    fn theme_input(&self, key: &str) -> Entity<InputState> {
+        self.theme_hex_inputs
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, e)| e.clone())
+            .unwrap()
+    }
+
+    fn sync_theme_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let system_dark = matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        let active = crate::theme::resolve_active_theme(system_dark);
+        let sig = theme_signature(&active);
+        if sig == self.loaded_theme_sig {
+            return;
+        }
+        self.loaded_theme_sig = sig;
+        let pairs: [(&str, u32); 9] = [
+            ("primary_accent", active.primary_accent),
+            ("secondary_accent", active.secondary_accent),
+            ("background", active.background),
+            ("sidebar", active.sidebar),
+            ("cards", active.cards),
+            ("text", active.text),
+            ("borders", active.borders),
+            ("hover", active.hover),
+            ("selection", active.selection),
+        ];
+        for (k, c) in pairs {
+            let hex = crate::theme::format_hex_color(c);
+            let inp = self.theme_input(k);
+            if inp.read(cx).value().as_ref() != hex {
+                inp.update(cx, |i, cx| i.set_value(hex, window, cx));
+            }
+        }
+    }
+}
+
+fn theme_signature(t: &crate::theme::ThemeDefinition) -> String {
+    format!(
+        "{}:{:06x}:{:06x}:{:06x}:{:06x}:{:06x}:{:06x}:{:06x}:{:06x}:{:06x}:{}:{}:{}",
+        t.id,
+        t.primary_accent,
+        t.secondary_accent,
+        t.background,
+        t.sidebar,
+        t.cards,
+        t.text,
+        t.borders,
+        t.hover,
+        t.selection,
+        t.density,
+        t.sidebar_width as i32,
+        t.card_radius as i32,
+    )
 }
 
 /// Applies a changed setting to the running app (theme, palette, current playback).
 fn after_change(id: &str, window: &mut Window, cx: &mut App) {
     if id == "app-language" {
         crate::i18n::apply_component_locale();
-        window.set_window_title(&format!("{} - Stream Tube", t("Settings")));
+        window.set_window_title(&format!("{} - TiyaTube", t("Settings")));
     } else {
         apply_theme(Some(window), cx);
         crate::player::controller::apply_settings(cx);
@@ -204,7 +330,15 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
 
 fn card(cx: &App) -> Div {
     let p = pal(cx);
-    div().flex().flex_col().rounded_xl().bg(p.surface).px_5().py_2()
+    div()
+        .flex()
+        .flex_col()
+        .rounded(px(p.card_radius))
+        .bg(p.surface)
+        .border_1()
+        .border_color(p.border)
+        .px_5()
+        .py_2()
 }
 
 thread_local! {
@@ -401,7 +535,10 @@ fn accent_swatches(cur: u32, cx: &App) -> Div {
                 .cursor_pointer()
                 .child(div().size_full().rounded_full().bg(rgb(c)).flex().items_center().justify_center().when(active, |d| d.child(icon("check").size_3().text_color(white()))))
                 .on_click(move |_, window, cx| {
-                    store::update_settings(|s| s.accent = c);
+                    crate::theme::edit_active_theme(|def| {
+                        def.primary_accent = c;
+                        def.selection = c;
+                    });
                     after_change("accent", window, cx);
                     crate::ui::app_icon::apply(cx);
                 }),
@@ -559,7 +696,7 @@ impl SettingsPage {
                     div()
                         .text_sm()
                         .text_color(p.text)
-                        .child(t("These are built into Stream Tube, so they work without YouTube Premium and without signing in.")),
+                        .child(t("These are built into TiyaTube, so they work without YouTube Premium and without signing in.")),
                 )
         });
         card(cx)
@@ -567,7 +704,7 @@ impl SettingsPage {
             .child(row("Background play", "Keep playing when the window is minimized (off: pause, resume on restore)", switch("bgp", s.background_play, |s, v| s.background_play = v, cx), cx))
             .child(row(
                 "Independent tab playback",
-                "Play up to three tabs at once. Restart Stream Tube to apply.",
+                "Play up to three tabs at once. Restart TiyaTube to apply.",
                 switch("independent-tab-playback", s.independent_tab_playback, |s, v| s.independent_tab_playback = v, cx),
                 cx,
             ))
@@ -662,7 +799,52 @@ impl SettingsPage {
                 self.app_language(s.app_language, cx),
                 cx,
             ))
-            .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
+            .child(row(
+                "Theme Studio",
+                "Modes, presets, custom color tokens, sidebar width, card radius and JSON import/export",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(pill("gen-theme-studio", Some("palette"), "Open Theme Studio", cx).on_click(cx.listener(|this, _, _, cx| {
+                        this.section = Section::ThemeStudio;
+                        cx.notify();
+                    }))),
+                cx,
+            ))
+            .child(row(
+                "Theme mode",
+                "",
+                {
+                    let cur = s.theme.clone();
+                    let p = pal(cx);
+                    let mut seg = div().flex().flex_none().p(px(3.)).gap(px(2.)).rounded_lg().bg(p.chip);
+                    for (mode, label) in [("dark", "Dark"), ("light", "Light"), ("system", "Windows system"), ("custom", "Custom")] {
+                        let active = cur == mode;
+                        seg = seg.child(
+                            div()
+                                .id(SharedString::from(format!("gmode-{mode}")))
+                                .px_3()
+                                .h(px(28.))
+                                .flex()
+                                .items_center()
+                                .rounded_md()
+                                .cursor_pointer()
+                                .text_sm()
+                                .when(active, |d| d.bg(p.accent).text_color(white()).font_weight(FontWeight::MEDIUM))
+                                .when(!active, |d| d.text_color(p.text).hover(move |st| st.bg(p.hover)))
+                                .child(t(label).to_string())
+                                .on_click(move |_, window, cx| {
+                                    crate::theme::apply_mode(mode);
+                                    after_change("theme", window, cx);
+                                    crate::ui::app_icon::apply(cx);
+                                }),
+                        );
+                    }
+                    seg
+                },
+                cx,
+            ))
             .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(
@@ -709,7 +891,7 @@ impl SettingsPage {
             ))
             .when(cfg!(windows), |card| card.child(row(
                 "Minimize to tray",
-                "Keep Stream Tube open in the Windows notification area when you minimize or close it",
+                "Keep TiyaTube open in the Windows notification area when you minimize or close it",
                 switch("minimize-to-tray", s.minimize_to_tray, |s, v| s.minimize_to_tray = v, cx),
                 cx,
             )))
@@ -744,6 +926,51 @@ impl SettingsPage {
                 switch("pip-always-on-top", s.pip_always_on_top, |s, v| s.pip_always_on_top = v, cx),
                 cx,
             ))
+            .child(row(
+                "Max independent player windows",
+                "Default: 3. Concurrent windows each allocate their own libmpv instance and memory; capped at 6.",
+                self.choice(
+                    "max-player-windows",
+                    &[(1u32, "1"), (2, "2"), (3, "3 (Default)"), (4, "4"), (5, "5"), (6, "6 (High usage)")],
+                    s.max_player_windows,
+                    |s, v| s.max_player_windows = v,
+                    cx,
+                ),
+                cx,
+            ))
+            .child(row(
+                "New player windows always on top",
+                "Pin newly opened independent player windows above other apps",
+                switch("pw-always-on-top", s.player_window_always_on_top, |s, v| s.player_window_always_on_top = v, cx),
+                cx,
+            ))
+            .child(row(
+                "Resource monitor in player windows",
+                "Show CPU, RAM and libmpv decoder metrics inside independent player windows",
+                switch("pw-monitor", s.monitor_session_resources, |s, v| s.monitor_session_resources = v, cx),
+                cx,
+            ))
+            .child({
+                let active_pw = crate::window_manager::active_count(cx);
+                let max_pw = crate::window_manager::max_windows();
+                row(
+                    "Independent player sessions",
+                    &tf!("{0} of {1} active windows running with isolated libmpv engines", active_pw, max_pw),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(pill("pw-open-btn", Some("plus"), "New window", cx).on_click(|_, _, cx| {
+                            let _ = crate::window_manager::open_window(crate::window_manager::OpenSessionRequest::empty(), cx);
+                        }))
+                        .when(active_pw > 0, |d| {
+                            d.child(pill("pw-close-all", Some("x"), "Close all", cx).on_click(|_, _, cx| {
+                                crate::window_manager::close_all(cx);
+                            }))
+                        }),
+                    cx,
+                )
+            })
             .child(row("Show video title in player", "Display the title in the upper-left corner of the player", switch("spt", s.show_player_title, |s, v| s.show_player_title = v, cx), cx))
             .child(row(
                 "Default quality",
@@ -1097,7 +1324,7 @@ impl SettingsPage {
         card(cx)
             .child(row(
                 "Playback client",
-                "Which YouTube app Stream Tube presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
+                "Which YouTube app TiyaTube presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
                 self.choice(
                     "sb2",
                     &[
@@ -1173,7 +1400,7 @@ impl SettingsPage {
                 "yt-dlp",
                 &match &self.ytdlp_version {
                     Some(v) => tf!("Installed ({0}). Downloads in every quality, with SponsorBlock chapters", v),
-                    None => "Needed for downloads above 360p. Stream Tube can fetch it for you".into(),
+                    None => "Needed for downloads above 360p. TiyaTube can fetch it for you".into(),
                 },
                 if let Some(f) = crate::downloads::ytdlp_fetch() {
                     fetch_progress("ytdlp-prog", f, cx)
@@ -1190,7 +1417,7 @@ impl SettingsPage {
                 "FFmpeg",
                 match self.ffmpeg_found {
                     Some(true) => "Installed. Joins the video and audio of downloads above 360p",
-                    Some(false) => "Needed to join video and audio above 360p. Stream Tube can fetch it for you",
+                    Some(false) => "Needed to join video and audio above 360p. TiyaTube can fetch it for you",
                     None => "",
                 },
                 if let Some(f) = crate::downloads::ffmpeg_fetch() {
@@ -1220,7 +1447,7 @@ impl SettingsPage {
                 card(cx)
                     .child(row(
                         "Import",
-                        "Takeout, NewPipe, FreeTube, OPML or Stream Tube backup",
+                        "Takeout, NewPipe, FreeTube, OPML or TiyaTube backup",
                         pill("imp", Some("upload"), "Choose file…", cx).on_click(|_, _, cx| {
                             let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Import".into()) });
                             cx.spawn(async move |cx| {
@@ -1242,7 +1469,7 @@ impl SettingsPage {
                         }),
                         cx,
                     ))
-                    .child(row("Export full backup", "", export_button("exp-all", "streamtube-backup.json", ExportKind::Backup, cx), cx))
+                    .child(row("Export full backup", "", export_button("exp-all", "tiyatube-backup.json", ExportKind::Backup, cx), cx))
                     .child(row("Export subscriptions (NewPipe JSON)", "", export_button("exp-np", "subscriptions.json", ExportKind::Subs, cx), cx))
                     .child(row("Export subscriptions (YouTube CSV)", "", export_button("exp-csv", "subscriptions.csv", ExportKind::Subs, cx), cx))
                     .child(row("Export subscriptions (OPML)", "For RSS readers", export_button("exp-opml", "subscriptions.opml", ExportKind::Subs, cx), cx)),
@@ -1253,7 +1480,11 @@ impl SettingsPage {
         let s = store::settings_snapshot();
         let mpv = crate::player::mpv::available();
         card(cx)
-            .child(row("Stream Tube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
+            .child(row("TiyaTube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
+            .child(row_text("Author", "Rituraj", div(), cx))
+            .child(row_text("Publisher", "TiyaTube (Rituraj)", div(), cx))
+            .child(row_text("Bundle ID", "com.tiyatube.desktop", div(), cx))
+            .child(row_text("Data directory", &store::data_dir().display().to_string(), div(), cx))
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
             .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
             .child({
@@ -1274,10 +1505,910 @@ impl SettingsPage {
                 row("Updates", &text, btn, cx)
             })
             .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
+            .child(row("GitHub", "github.com/jcksprwx/TiyaTube", pill("abt-repo", Some("external-link"), "Open", cx).on_click(|_, _, _| {
+                let _ = open::that(crate::updater::REPO_URL);
+            }), cx))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 let _ = open::that(crate::updater::RELEASES_PAGE);
             }), cx))
+            .child(row_text(
+                "License & Attribution",
+                "MIT License · Author: Rituraj · Based on Stream Tube Desktop by Avaneesh Inamdar · Built with GPUI, libmpv, SQLite, SponsorBlock, DeArrow & Return YouTube Dislike",
+                div(),
+                cx,
+            ))
 
+    }
+
+    fn theme_studio(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let s = store::settings_snapshot();
+        let active = crate::theme::resolve_active_theme(p.dark);
+        let themes = crate::theme::all_themes();
+        let active_id = active.id.clone();
+
+        fn apply_now(window: &mut Window, cx: &mut App) {
+            apply_theme(Some(window), cx);
+            crate::ui::app_icon::apply(cx);
+            crate::ui::app::refresh_all_pages(cx);
+        }
+
+        let mut mode_bar = div().flex().flex_wrap().gap_1().p(px(3.)).rounded_lg().bg(p.chip);
+        for (mode, label) in [
+            ("dark", "Dark"),
+            ("light", "Light"),
+            ("system", "Windows system"),
+            ("custom", "Custom"),
+        ] {
+            let is_on = s.theme == mode;
+            mode_bar = mode_bar.child(
+                div()
+                    .id(SharedString::from(format!("ts-mode-{mode}")))
+                    .px_3()
+                    .h(px(30.))
+                    .flex()
+                    .items_center()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_sm()
+                    .when(is_on, |d| d.bg(p.accent).text_color(white()).font_weight(FontWeight::MEDIUM))
+                    .when(!is_on, |d| d.text_color(p.text).hover(move |st| st.bg(p.hover)))
+                    .child(t(label).to_string())
+                    .on_click(move |_, window, cx| {
+                        crate::theme::apply_mode(mode);
+                        apply_theme(Some(window), cx);
+                        crate::ui::app_icon::apply(cx);
+                        crate::ui::app::refresh_all_pages(cx);
+                    }),
+            );
+        }
+
+        let mut gallery = div().flex().flex_wrap().gap_2().w_full();
+        for th in &themes {
+            let id = th.id.clone();
+            let is_sel = id == active_id;
+            gallery = gallery.child(
+                div()
+                    .id(SharedString::from(format!("ts-preset-{}", th.id)))
+                    .w(px(184.))
+                    .p_3()
+                    .rounded(px(p.card_radius.min(14.0)))
+                    .bg(rgb(th.cards))
+                    .border_2()
+                    .border_color(if is_sel { rgb(th.primary_accent) } else { rgb(th.borders) })
+                    .cursor_pointer()
+                    .hover(|st| st.opacity(0.92))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .on_click(move |_, window, cx| {
+                        let _ = crate::theme::apply_theme_by_id(&id);
+                        apply_now(window, cx);
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(th.text))
+                                    .child(th.name.clone()),
+                            )
+                            .when(is_sel, |d| {
+                                d.child(icon("check").size_4().text_color(rgb(th.primary_accent)))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(div().size(px(14.)).rounded_full().bg(rgb(th.background)).border_1().border_color(rgb(th.borders)))
+                                    .child(div().size(px(14.)).rounded_full().bg(rgb(th.sidebar)).border_1().border_color(rgb(th.borders)))
+                                    .child(div().size(px(14.)).rounded_full().bg(rgb(th.primary_accent)))
+                                    .child(div().size(px(14.)).rounded_full().bg(rgb(th.secondary_accent)))
+                                    .child(div().size(px(14.)).rounded_full().bg(rgb(th.selection))),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(th.text))
+                                    .opacity(0.7)
+                                    .child(if th.builtin { "Preset" } else { "Custom" }),
+                            ),
+                    ),
+            );
+        }
+
+        let active_for_save = active.clone();
+        let active_for_rename = active.clone();
+        let active_for_dup = active.id.clone();
+        let active_for_del = active.clone();
+        let active_for_exp = active.id.clone();
+        let actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(pill("ts-save", Some("bookmark"), "Save as theme…", cx).on_click(move |_, window, cx| {
+                let def = active_for_save.clone();
+                crate::ui::app::prompt_text("Save custom theme", "Theme name", window, cx, move |name, window, cx| {
+                    let saved = crate::theme::save_theme_as(&name, def.clone());
+                    apply_theme(Some(window), cx);
+                    crate::ui::app_icon::apply(cx);
+                    crate::ui::app::refresh_all_pages(cx);
+                    toast(cx, tf!("Saved theme “{0}”", saved.name));
+                });
+            }))
+            .when(!active.builtin, |d| {
+                d.child(pill("ts-rename", Some("wrench"), "Rename…", cx).on_click(move |_, window, cx| {
+                    let id = active_for_rename.id.clone();
+                    crate::ui::app::prompt_text("Rename custom theme", &active_for_rename.name, window, cx, move |new_name, _, cx| {
+                        match crate::theme::rename_custom_theme(&id, &new_name) {
+                            Ok(r) => {
+                                crate::ui::app::refresh_all_pages(cx);
+                                toast(cx, tf!("Renamed to “{0}”", r.name));
+                            }
+                            Err(e) => toast(cx, t(e)),
+                        }
+                    });
+                }))
+            })
+            .child(pill("ts-dup", Some("copy"), "Duplicate", cx).on_click(move |_, window, cx| {
+                if let Some(copy) = crate::theme::duplicate_theme(&active_for_dup) {
+                    apply_theme(Some(window), cx);
+                    crate::ui::app_icon::apply(cx);
+                    crate::ui::app::refresh_all_pages(cx);
+                    toast(cx, tf!("Created “{0}”", copy.name));
+                }
+            }))
+            .when(!active.builtin, |d| {
+                d.child(pill("ts-del", Some("trash-2"), "Delete", cx).on_click(move |_, window, cx| {
+                    let id = active_for_del.id.clone();
+                    let name = active_for_del.name.clone();
+                    crate::ui::app::confirm(
+                        "Delete custom theme?",
+                        &tf!("Delete “{0}” from saved custom themes?", name),
+                        "Delete",
+                        window,
+                        cx,
+                        move |window, cx| {
+                            if let Err(e) = crate::theme::delete_custom_theme(&id) {
+                                toast(cx, t(e));
+                            } else {
+                                apply_theme(Some(window), cx);
+                                crate::ui::app_icon::apply(cx);
+                                crate::ui::app::refresh_all_pages(cx);
+                                toast(cx, t("Custom theme deleted"));
+                            }
+                        },
+                    );
+                }))
+            })
+            .child(pill("ts-imp", Some("upload"), "Import JSON…", cx).on_click(|_, _, cx| {
+                let rx = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some("Import theme JSON".into()),
+                });
+                cx.spawn(async move |cx| {
+                    if let Ok(Ok(Some(paths))) = rx.await {
+                        if let Some(path) = paths.into_iter().next() {
+                            let res = blocking(move || {
+                                let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                                crate::theme::import_theme_json(&raw)
+                            })
+                            .await;
+                            let _ = cx.update(|cx| match res {
+                                Ok(imported) => {
+                                    apply_theme(None, cx);
+                                    crate::ui::app_icon::apply(cx);
+                                    crate::ui::app::refresh_all_pages(cx);
+                                    toast(cx, tf!("Imported theme “{0}”", imported.name));
+                                }
+                                Err(e) => toast(cx, e),
+                            });
+                        }
+                    }
+                })
+                .detach();
+            }))
+            .child(pill("ts-exp", Some("download"), "Export JSON…", cx).on_click(move |_, _, cx| {
+                let id = active_for_exp.clone();
+                let dir = dirs::document_dir().unwrap_or_else(std::env::temp_dir);
+                let rx = cx.prompt_for_new_path(&dir, Some("tiyatube-theme.json"));
+                cx.spawn(async move |cx| {
+                    if let Ok(Ok(Some(path))) = rx.await {
+                        let res = blocking(move || {
+                            let json = crate::theme::export_theme_json(&id)?;
+                            std::fs::write(&path, json).map_err(|e| e.to_string())?;
+                            Ok::<_, String>(path)
+                        })
+                        .await;
+                        let _ = cx.update(|cx| match res {
+                            Ok(path) => toast(cx, tf!("Exported theme to {0}", path.display())),
+                            Err(e) => toast(cx, tf!("Export failed: {0}", e)),
+                        });
+                    }
+                })
+                .detach();
+            }))
+            .child(pill("ts-reset", Some("rotate-cw"), "Restore defaults", cx).on_click(|_, window, cx| {
+                crate::theme::restore_defaults();
+                apply_theme(Some(window), cx);
+                crate::ui::app_icon::apply(cx);
+                crate::ui::app::refresh_all_pages(cx);
+                toast(cx, t("Restored TiyaTube Red default theme"));
+            }));
+
+        let color_row = |key: &'static str,
+                         label: &'static str,
+                         cur: u32,
+                         swatches: &[u32],
+                         set_fn: fn(&mut crate::theme::ThemeDefinition, u32),
+                         cx: &Context<Self>| {
+            let input_state = self.theme_input(key);
+            let mut row_ctl = div().flex().flex_wrap().items_center().gap_2();
+            for &sw in swatches {
+                let active_sw = sw == cur;
+                row_ctl = row_ctl.child(
+                    div()
+                        .id(SharedString::from(format!("ts-sw-{key}-{sw:06x}")))
+                        .size(px(22.))
+                        .rounded_full()
+                        .bg(rgb(sw))
+                        .border_2()
+                        .border_color(if active_sw { p.text } else { p.border })
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| {
+                            crate::theme::edit_active_theme(|def| set_fn(def, sw));
+                            apply_theme(Some(window), cx);
+                            crate::ui::app_icon::apply(cx);
+                            crate::ui::app::refresh_all_pages(cx);
+                        }),
+                );
+            }
+            row_ctl = row_ctl.child(text_field(&input_state, 108., cx));
+            row(label, &crate::theme::format_hex_color(cur), row_ctl, cx)
+        };
+
+        let colors_card = card(cx)
+            .child(color_row(
+                "primary_accent",
+                "Primary accent",
+                active.primary_accent,
+                &[0xFF0033, 0xE11D48, 0x8B5CF6, 0x06B6D4, 0x0078D4, 0x2BA640, 0xFFA000],
+                |d, v| d.primary_accent = v,
+                cx,
+            ))
+            .child(color_row(
+                "secondary_accent",
+                "Secondary accent",
+                active.secondary_accent,
+                &[0x7A3CF5, 0x6366F1, 0xEC4899, 0x3B82F6, 0x60CDFF, 0x00BFA5, 0xF59E0B],
+                |d, v| d.secondary_accent = v,
+                cx,
+            ))
+            .child(color_row(
+                "background",
+                "Background",
+                active.background,
+                &[0x09090D, 0x05060A, 0x0B0814, 0x071018, 0x1C1C1C, 0xFFFFFF, 0xF3F3F3],
+                |d, v| {
+                    d.background = v;
+                    let r = ((v >> 16) & 0xff) as f32;
+                    let g = ((v >> 8) & 0xff) as f32;
+                    let b = (v & 0xff) as f32;
+                    d.dark = (0.299 * r + 0.587 * g + 0.114 * b) < 140.0;
+                },
+                cx,
+            ))
+            .child(color_row(
+                "sidebar",
+                "Sidebar",
+                active.sidebar,
+                &[0x0D0D13, 0x080A10, 0x100C1C, 0x0A1520, 0x202020, 0xF6F6F9, 0xEEEEEE],
+                |d, v| d.sidebar = v,
+                cx,
+            ))
+            .child(color_row(
+                "cards",
+                "Cards",
+                active.cards,
+                &[0x14141B, 0x10131C, 0x181329, 0x10202E, 0x2B2B2B, 0xF1F1F5, 0xFFFFFF],
+                |d, v| d.cards = v,
+                cx,
+            ))
+            .child(color_row(
+                "text",
+                "Text",
+                active.text,
+                &[0xF4F4F8, 0xFFFFFF, 0xE2E8F0, 0xECFEFF, 0x0F0F12, 0x1A1A1A],
+                |d, v| d.text = v,
+                cx,
+            ))
+            .child(color_row(
+                "borders",
+                "Borders",
+                active.borders,
+                &[0x262633, 0x1E2433, 0x2E244D, 0x1B3447, 0x3A3A3A, 0xDFDFE6],
+                |d, v| d.borders = v,
+                cx,
+            ))
+            .child(color_row(
+                "hover",
+                "Hover",
+                active.hover,
+                &[0x282836, 0x1B2230, 0x271E42, 0x183044, 0x363636, 0xE5E5ED],
+                |d, v| d.hover = v,
+                cx,
+            ))
+            .child(color_row(
+                "selection",
+                "Selection",
+                active.selection,
+                &[0xFF0033, 0x7A3CF5, 0x6366F1, 0x06B6D4, 0x0078D4, 0xEC4899],
+                |d, v| d.selection = v,
+                cx,
+            ));
+
+        let layout_card = card(cx)
+            .child(row(
+                "Layout density",
+                "Spacing and grid density across pages",
+                {
+                    let mut seg = div().flex().flex_none().p(px(3.)).gap(px(2.)).rounded_lg().bg(p.chip);
+                    for (val, label) in [("compact", "Compact"), ("default", "Default"), ("comfortable", "Comfortable")] {
+                        let on = active.density == val;
+                        seg = seg.child(
+                            div()
+                                .id(SharedString::from(format!("ts-den-{val}")))
+                                .px_3()
+                                .h(px(28.))
+                                .flex()
+                                .items_center()
+                                .rounded_md()
+                                .cursor_pointer()
+                                .text_sm()
+                                .when(on, |d| d.bg(p.accent).text_color(white()).font_weight(FontWeight::MEDIUM))
+                                .when(!on, |d| d.text_color(p.text).hover(move |st| st.bg(p.hover)))
+                                .child(t(label).to_string())
+                                .on_click(move |_, window, cx| {
+                                    crate::theme::edit_active_theme(|def| def.density = val.to_string());
+                                    apply_now(window, cx);
+                                }),
+                        );
+                    }
+                    seg
+                },
+                cx,
+            ))
+            .child(row(
+                "Sidebar width",
+                &tf!("{0} px (180–320)", active.sidebar_width.round() as i32),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .children([190.0f32, 210.0, 232.0, 260.0, 290.0].into_iter().map(|w| {
+                        let on = (active.sidebar_width - w).abs() < 2.0;
+                        chip(SharedString::from(format!("ts-sw-{w}")), format!("{}px", w as i32), on, cx).on_click(move |_, window, cx| {
+                            crate::theme::edit_active_theme(|def| def.sidebar_width = w);
+                            apply_now(window, cx);
+                        })
+                    }))
+                    .child(pill("ts-sw-dec", None, "−10", cx).on_click(|_, window, cx| {
+                        crate::theme::edit_active_theme(|def| {
+                            def.sidebar_width = (def.sidebar_width - 10.0)
+                                .clamp(crate::theme::MIN_SIDEBAR_WIDTH, crate::theme::MAX_SIDEBAR_WIDTH);
+                        });
+                        apply_now(window, cx);
+                    }))
+                    .child(pill("ts-sw-inc", None, "+10", cx).on_click(|_, window, cx| {
+                        crate::theme::edit_active_theme(|def| {
+                            def.sidebar_width = (def.sidebar_width + 10.0)
+                                .clamp(crate::theme::MIN_SIDEBAR_WIDTH, crate::theme::MAX_SIDEBAR_WIDTH);
+                        });
+                        apply_now(window, cx);
+                    })),
+                cx,
+            ))
+            .child(row(
+                "Card radius",
+                &tf!("{0} px (0–24)", active.card_radius.round() as i32),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .children([0.0f32, 6.0, 12.0, 16.0, 22.0].into_iter().map(|r| {
+                        let on = (active.card_radius - r).abs() < 1.0;
+                        chip(SharedString::from(format!("ts-cr-{r}")), format!("{}px", r as i32), on, cx).on_click(move |_, window, cx| {
+                            crate::theme::edit_active_theme(|def| def.card_radius = r);
+                            apply_now(window, cx);
+                        })
+                    }))
+                    .child(pill("ts-cr-dec", None, "−2", cx).on_click(|_, window, cx| {
+                        crate::theme::edit_active_theme(|def| {
+                            def.card_radius = (def.card_radius - 2.0).clamp(0.0, crate::theme::MAX_RADIUS);
+                        });
+                        apply_now(window, cx);
+                    }))
+                    .child(pill("ts-cr-inc", None, "+2", cx).on_click(|_, window, cx| {
+                        crate::theme::edit_active_theme(|def| {
+                            def.card_radius = (def.card_radius + 2.0).clamp(0.0, crate::theme::MAX_RADIUS);
+                        });
+                        apply_now(window, cx);
+                    })),
+                cx,
+            ))
+            .child(row(
+                "Thumbnail radius",
+                &tf!("{0} px (0–24)", active.thumbnail_radius.round() as i32),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .children([0.0f32, 6.0, 12.0, 18.0, 24.0].into_iter().map(|r| {
+                        let on = (active.thumbnail_radius - r).abs() < 1.0;
+                        chip(SharedString::from(format!("ts-tr-{r}")), format!("{}px", r as i32), on, cx).on_click(move |_, window, cx| {
+                            crate::theme::edit_active_theme(|def| def.thumbnail_radius = r);
+                            apply_now(window, cx);
+                        })
+                    }))
+                    .child(pill("ts-tr-dec", None, "−2", cx).on_click(|_, window, cx| {
+                        crate::theme::edit_active_theme(|def| {
+                            def.thumbnail_radius = (def.thumbnail_radius - 2.0).clamp(0.0, crate::theme::MAX_RADIUS);
+                        });
+                        apply_now(window, cx);
+                    }))
+                    .child(pill("ts-tr-inc", None, "+2", cx).on_click(|_, window, cx| {
+                        crate::theme::edit_active_theme(|def| {
+                            def.thumbnail_radius = (def.thumbnail_radius + 2.0).clamp(0.0, crate::theme::MAX_RADIUS);
+                        });
+                        apply_now(window, cx);
+                    })),
+                cx,
+            ));
+
+        let preview_card = card(cx).child(
+            div()
+                .py_3()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Live Interface Preview")))
+                .child(
+                    div()
+                        .w_full()
+                        .rounded(px(p.card_radius))
+                        .bg(p.bg)
+                        .border_1()
+                        .border_color(p.border)
+                        .overflow_hidden()
+                        .flex()
+                        .child(
+                            div()
+                                .w(px((p.sidebar_width * 0.55).clamp(110., 170.)))
+                                .bg(p.sidebar)
+                                .border_r_1()
+                                .border_color(p.border)
+                                .p_2()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(p.selection)
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(p.text)
+                                        .child("Home"),
+                                )
+                                .child(div().px_2().py_1().rounded_md().text_xs().text_color(p.text2).child("Explore"))
+                                .child(div().px_2().py_1().rounded_md().text_xs().text_color(p.text2).child("Music")),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .p_3()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .w(px(120.))
+                                        .h(px(68.))
+                                        .rounded(px(p.thumb_radius))
+                                        .bg(p.surface)
+                                        .border_1()
+                                        .border_color(p.border)
+                                        .relative()
+                                        .overflow_hidden()
+                                        .child(div().absolute().bottom_0().left_0().w(relative(0.62)).h(px(3.)).bg(p.accent)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_1p5()
+                                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(active.name.clone()))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .child(div().px_2p5().py_0p5().rounded_full().bg(p.accent).text_xs().text_color(white()).child("Primary"))
+                                                .child(div().px_2p5().py_0p5().rounded_full().bg(p.secondary).text_xs().text_color(white()).child("Secondary"))
+                                                .child(div().px_2p5().py_0p5().rounded_full().bg(p.hover).text_xs().text_color(p.text).child("Hover")),
+                                        ),
+                                ),
+                        ),
+                ),
+        );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(card(cx).child(row("Theme mode", "Switch between Dark, Light, Windows system, and Custom themes", mode_bar, cx)))
+            .child(card(cx).child(stacked_row("Presets & Saved Themes", "Click any preset or custom theme to apply it instantly", gallery, cx)).child(stacked_row("Theme Library Actions", "Save, rename, duplicate, delete custom themes, or share as JSON", actions, cx)))
+            .child(colors_card)
+            .child(layout_card)
+            .child(preview_card)
+    }
+
+    fn cancel_shortcut_capture(&mut self, cx: &mut Context<Self>) {
+        self.editing_shortcut = None;
+        self.shortcut_error = None;
+        self.shortcut_conflict = None;
+        crate::shortcuts::set_capturing(false);
+        cx.notify();
+    }
+
+    fn capture_shortcut_key(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(action) = self.editing_shortcut else { return };
+        cx.stop_propagation();
+        let raw_key = crate::shortcuts::normalize_key_token(&ev.keystroke.key);
+        if raw_key == "escape" {
+            self.cancel_shortcut_capture(cx);
+            return;
+        }
+        if matches!(
+            raw_key.as_str(),
+            "control" | "ctrl" | "shift" | "alt" | "meta" | "super" | "win" | "capslock" | "numlock" | "scrolllock"
+        ) {
+            return;
+        }
+        let m = &ev.keystroke.modifiers;
+        let chord = match crate::shortcuts::KeyChord::from_parts(m.control, m.alt, m.shift, &raw_key) {
+            Ok(c) => c,
+            Err(e) => {
+                self.shortcut_error = Some(e.to_string());
+                self.shortcut_conflict = None;
+                cx.notify();
+                return;
+            }
+        };
+        let cfg = crate::shortcuts::snapshot();
+        let conflicts = cfg.conflicts_for(action, &chord);
+        if !conflicts.is_empty() {
+            self.shortcut_error = None;
+            self.shortcut_conflict = Some((action, chord, conflicts));
+            cx.notify();
+            return;
+        }
+        if let Err(e) = crate::shortcuts::set_binding(action, chord, false) {
+            self.shortcut_error = Some(e.to_string());
+        } else {
+            self.cancel_shortcut_capture(cx);
+            toast(cx, "Shortcut saved");
+        }
+        cx.notify();
+    }
+
+    fn shortcuts(&self, cx: &mut Context<Self>) -> Div {
+        use crate::shortcuts::{ACTIONS, ShortcutCategory, ShortcutProfile};
+        let p = pal(cx);
+        let cfg = crate::shortcuts::snapshot();
+        let local_q = settings_search_text(self.shortcut_search.read(cx).value().trim());
+        let search_global = QUERY.with(|q| !q.borrow().is_empty());
+
+        let mut wrap = div().flex().flex_col().gap_4();
+
+        // Top controls: Profiles, Restore defaults, Import / Export, local filter
+        if !search_global {
+            let mut controls = card(cx)
+                .child(row_text(
+                    "Shortcut Profile",
+                    "Switch between Default (original), Media (player-first), or Custom bindings. Applies immediately.",
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .children(ShortcutProfile::ALL.iter().map(|&prof| {
+                            let active = cfg.profile == prof;
+                            div()
+                                .id(SharedString::from(format!("sc-prof-{}", prof.label())))
+                                .px_3()
+                                .py_1()
+                                .rounded_lg()
+                                .cursor_pointer()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .bg(if active { p.accent } else { p.chip })
+                                .text_color(if active { white() } else { p.text })
+                                .child(prof.label())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if prof != ShortcutProfile::Custom {
+                                        crate::shortcuts::apply_profile(prof);
+                                        this.cancel_shortcut_capture(cx);
+                                        toast(cx, tf!("Switched to {0} shortcut profile", prof.label()));
+                                    }
+                                }))
+                        })),
+                    cx,
+                ))
+                .child(row_text(
+                    "Manage Profiles",
+                    "Reset all shortcuts to defaults, or import/export custom profile JSON files.",
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(pill("sc-restore", Some("refresh-cw"), "Restore defaults", cx).on_click(cx.listener(|this, _, _, cx| {
+                            crate::shortcuts::restore_defaults();
+                            this.cancel_shortcut_capture(cx);
+                            toast(cx, "Shortcuts restored to defaults");
+                        })))
+                        .child(pill("sc-import", Some("upload"), "Import", cx).on_click(cx.listener(|_this, _, _, cx| {
+                            let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Import shortcut profile".into()) });
+                            cx.spawn(async move |this, cx| {
+                                if let Ok(Ok(Some(paths))) = rx.await {
+                                    if let Some(path) = paths.into_iter().next() {
+                                        let res = blocking(move || crate::shortcuts::import_profile(&path)).await;
+                                        let _ = cx.update(|cx| match res {
+                                            Ok(()) => {
+                                                let _ = this.update(cx, |p, cx| p.cancel_shortcut_capture(cx));
+                                                toast(cx, "Shortcut profile imported");
+                                            }
+                                            Err(e) => toast(cx, format!("Import failed: {e}")),
+                                        });
+                                    }
+                                }
+                            })
+                            .detach();
+                        })))
+                        .child(pill("sc-export", Some("download"), "Export", cx).on_click(|_, _, cx| {
+                            let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(|| std::path::PathBuf::from("."));
+                            let rx = cx.prompt_for_new_path(&dir, Some("tiyatube-shortcuts.json"));
+                            cx.spawn(async move |cx| {
+                                if let Ok(Ok(Some(path))) = rx.await {
+                                    let p2 = path.clone();
+                                    let res = blocking(move || crate::shortcuts::export_profile(&p2)).await;
+                                    let _ = cx.update(|cx| match res {
+                                        Ok(()) => toast(cx, tf!("Exported to {0}", path.display())),
+                                        Err(e) => toast(cx, tf!("Export failed: {0}", e)),
+                                    });
+                                }
+                            })
+                            .detach();
+                        })),
+                    cx,
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .py_3()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
+                                .child({
+                                    let active = self.shortcut_category.is_none();
+                                    div()
+                                        .id("sc-cat-all")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_full()
+                                        .cursor_pointer()
+                                        .text_xs()
+                                        .bg(if active { p.chip_active_bg } else { p.chip })
+                                        .text_color(if active { p.chip_active_fg } else { p.text })
+                                        .child("All")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.shortcut_category = None;
+                                            cx.notify();
+                                        }))
+                                })
+                                .children(ShortcutCategory::ALL.iter().map(|&cat| {
+                                    let active = self.shortcut_category == Some(cat);
+                                    div()
+                                        .id(SharedString::from(format!("sc-cat-{}", cat.label())))
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_full()
+                                        .cursor_pointer()
+                                        .text_xs()
+                                        .bg(if active { p.chip_active_bg } else { p.chip })
+                                        .text_color(if active { p.chip_active_fg } else { p.text })
+                                        .child(cat.label())
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.shortcut_category = Some(cat);
+                                            cx.notify();
+                                        }))
+                                })),
+                        )
+                        .child(
+                            div()
+                                .w(px(240.))
+                                .px_3()
+                                .py_1()
+                                .rounded_lg()
+                                .border_1()
+                                .border_color(p.border)
+                                .bg(p.bg)
+                                .child(Input::new(&self.shortcut_search).appearance(false)),
+                        ),
+                );
+
+            // Live capture / error / conflict prompt banner
+            if let Some(act) = self.editing_shortcut {
+                let label = crate::shortcuts::action_meta(act).map(|m| m.label).unwrap_or("");
+                let banner_msg = if let Some(err) = &self.shortcut_error {
+                    err.clone()
+                } else {
+                    format!("Recording key for \"{label}\" — press Ctrl/Alt/Shift + key, or Esc to cancel")
+                };
+                let mut banner = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .p_3()
+                    .rounded_xl()
+                    .bg(if self.shortcut_error.is_some() || self.shortcut_conflict.is_some() { hsla(0., 0.8, 0.45, 0.2) } else { p.surface2 })
+                    .border_1()
+                    .border_color(p.accent)
+                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).child(banner_msg))
+                    .child(pill("sc-cap-cancel", Some("x"), "Cancel", cx).on_click(cx.listener(|this, _, _, cx| this.cancel_shortcut_capture(cx))));
+
+                if let Some((target_act, ref chord, ref conflicts)) = self.shortcut_conflict {
+                    let conflict_names: Vec<_> = conflicts.iter().filter_map(|c| crate::shortcuts::action_meta(*c).map(|m| m.label)).collect();
+                    let chord_text = chord.format();
+                    let chord_clone = chord.clone();
+                    banner = div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .p_3()
+                        .rounded_xl()
+                        .bg(hsla(0., 0.8, 0.45, 0.2))
+                        .border_1()
+                        .border_color(p.accent)
+                        .child(div().text_sm().text_color(p.text).child(format!("\"{chord_text}\" conflicts with: {}. Replace existing binding?", conflict_names.join(", "))))
+                        .child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .child(pill("sc-conf-replace", Some("check"), "Replace", cx).on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ = crate::shortcuts::set_binding(target_act, chord_clone.clone(), true);
+                                    this.cancel_shortcut_capture(cx);
+                                    toast(cx, "Shortcut reassigned");
+                                })))
+                                .child(pill("sc-conf-cancel", Some("x"), "Cancel", cx).on_click(cx.listener(|this, _, _, cx| this.cancel_shortcut_capture(cx)))),
+                        );
+                }
+                controls = controls.child(banner);
+            }
+            wrap = wrap.child(controls);
+        }
+
+        // Category cards
+        for &cat in &ShortcutCategory::ALL {
+            if !search_global && self.shortcut_category.is_some_and(|c| c != cat) {
+                continue;
+            }
+            let mut list = card(cx);
+            let mut matched = 0usize;
+            for meta in ACTIONS.iter().filter(|m| m.category == cat) {
+                let bound = cfg.binding_text(meta.action);
+                if !search_global && !local_q.is_empty() {
+                    let hay = format!("{} {} {}", meta.label, meta.description, bound).to_ascii_lowercase();
+                    if !hay.contains(&local_q) {
+                        continue;
+                    }
+                }
+                if search_global && !matches_settings_search(&[meta.label, meta.description, &bound]) {
+                    continue;
+                }
+                matched += 1;
+                let act = meta.action;
+                let editing_this = self.editing_shortcut == Some(act);
+                let focus_h = self.shortcut_focus.clone();
+                let key_badge = if bound.is_empty() { "Unbound".to_string() } else { bound };
+                let ctrl_row = div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(if editing_this { p.accent } else { p.chip })
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(if editing_this { white() } else { p.text })
+                            .child(if editing_this { "Press keys…".to_string() } else { key_badge }),
+                    )
+                    .child(
+                        pill(SharedString::from(format!("sc-ed-{:?}", act)), None, if editing_this { "Recording" } else { "Edit" }, cx).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                this.editing_shortcut = Some(act);
+                                this.shortcut_error = None;
+                                this.shortcut_conflict = None;
+                                crate::shortcuts::set_capturing(true);
+                                window.focus(&focus_h, cx);
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .when(!cfg.binding_text(act).is_empty(), |d| {
+                        d.child(
+                            pill(SharedString::from(format!("sc-clr-{:?}", act)), Some("x"), "", cx).on_click(cx.listener(move |this, _, _, cx| {
+                                crate::shortcuts::clear_binding(act);
+                                this.cancel_shortcut_capture(cx);
+                            })),
+                        )
+                    });
+                list = list.child(row_text(meta.label, meta.description, ctrl_row, cx));
+            }
+            if matched > 0 {
+                wrap = wrap
+                    .when(!search_global, |d| {
+                        d.child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).pt_2().child(cat.label().to_uppercase()))
+                    })
+                    .child(list);
+            }
+        }
+        wrap
+    }
+}
+
+impl Drop for SettingsPage {
+    fn drop(&mut self) {
+        crate::shortcuts::set_capturing(false);
     }
 }
 
@@ -1311,6 +2442,7 @@ fn export_button(id: &'static str, name: &'static str, kind: ExportKind, cx: &Ap
 
 impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_theme_inputs(window, cx);
         localize_placeholder(&self.search, "Search settings", window, cx);
         localize_placeholder(&self.keyword, "Add a keyword and press Enter", window, cx);
         for (_, source, input) in &self.inputs {
@@ -1367,6 +2499,7 @@ impl Render for SettingsPage {
         }
         let render_section = |this: &Self, sec: Section, cx: &mut Context<Self>| match sec {
             Section::General => this.general(cx),
+            Section::ThemeStudio => this.theme_studio(cx),
             Section::Player => this.player(cx),
             Section::Premium => this.premium(cx),
             Section::Tweaks => this.tweaks(cx),
@@ -1376,6 +2509,7 @@ impl Render for SettingsPage {
             Section::Privacy => this.privacy(cx),
             Section::Network => this.network(cx),
             Section::Downloads => this.downloads(cx),
+            Section::Shortcuts => this.shortcuts(cx),
             Section::Data => this.data(cx),
             Section::About => this.about(cx),
         };
@@ -1404,6 +2538,7 @@ impl Render for SettingsPage {
         }
         let content = match self.section {
             Section::General => self.general(cx),
+            Section::ThemeStudio => self.theme_studio(cx),
             Section::Player => self.player(cx),
             Section::Premium => self.premium(cx),
             Section::Tweaks => self.tweaks(cx),
@@ -1413,12 +2548,17 @@ impl Render for SettingsPage {
             Section::Privacy => self.privacy(cx),
             Section::Network => self.network(cx),
             Section::Downloads => self.downloads(cx),
+            Section::Shortcuts => self.shortcuts(cx),
             Section::Data => self.data(cx),
             Section::About => self.about(cx),
         };
         let title = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| t(s.1)).unwrap_or("");
         page_scroll("settings-scroll", &self.scroll).child(
-            div().flex().justify_center().gap_8().px_6().pt_6().pb_24().child(nav).child(
+            div()
+                .id("settings-root")
+                .track_focus(&self.shortcut_focus)
+                .capture_key_down(cx.listener(Self::capture_shortcut_key))
+                .flex().justify_center().gap_8().px_6().pt_6().pb_24().child(nav).child(
                 div()
                     .flex()
                     .flex_col()
