@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TiyaTube: open in app
 // @namespace    https://github.com/jcksprwx/TiyaTube
-// @version      1.0.0
+// @version      1.0.1
 // @description  Adds an "Open in TiyaTube" button to YouTube, so videos, Shorts, channels and playlists open in the TiyaTube desktop app (no ads, SponsorBlock, DeArrow, Return YouTube Dislike) and continue from where you were.
 // @author       Rituraj (TiyaTube)
 // @match        *://*.youtube.com/*

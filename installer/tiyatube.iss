@@ -1,11 +1,11 @@
 ; TiyaTube installer (Inno Setup 6)
-; Build:  ISCC.exe /DAppVersion=1.0.0 installer\tiyatube.iss
+; Build:  ISCC.exe /DAppVersion=1.0.1 installer\tiyatube.iss
 ;
 ; Installs per-user (%LOCALAPPDATA%\Programs\TiyaTube) with no UAC prompt, or updates
 ; an extracted portable folder in-place when launched with /PORTABLEUPDATE=1.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.0.1"
 #endif
 
 #define AppName "TiyaTube"

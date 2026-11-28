@@ -1508,6 +1508,9 @@ impl SettingsPage {
             .child(row("GitHub", "github.com/jcksprwx/TiyaTube", pill("abt-repo", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 let _ = open::that(crate::updater::REPO_URL);
             }), cx))
+            .child(row("TiyaMusic", "Other project · github.com/jcksprwx/TiyaMusic", pill("abt-tiyamusic", Some("external-link"), "Open", cx).on_click(|_, _, _| {
+                let _ = open::that("https://github.com/jcksprwx/TiyaMusic");
+            }), cx))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 let _ = open::that(crate::updater::RELEASES_PAGE);
             }), cx))

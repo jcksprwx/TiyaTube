@@ -17,13 +17,16 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
-## Latest Update — [TiyaTube v1.0.0](https://github.com/jcksprwx/TiyaTube/releases/tag/v1.0.0)
+## Latest Update — [TiyaTube v1.0.1](https://github.com/jcksprwx/TiyaTube/releases/tag/v1.0.1)
 
-- **Windows Installer**: [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.0/TiyaTube-Setup.exe) (per-user Inno Setup 6 installer, preserves `%APPDATA%\TiyaTube` on uninstall, registers `tiyatube://`)
-- **Portable Bundle**: [`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.0/TiyaTube-Windows-x64.zip) (extract and run `tiyatube.exe` with `libmpv-2.dll` beside it)
-- **Checksums & Release Notes**: [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.0/SHA256SUMS.txt) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md)
+- **Windows Installer**: [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Setup.exe) (per-user Inno Setup 6 installer, preserves `%APPDATA%\TiyaTube` on uninstall, registers `tiyatube://`)
+- **Portable Bundle**: [`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Windows-x64.zip) (extract and run `tiyatube.exe` with `libmpv-2.dll` beside it)
+- **Checksums & Release Notes**: [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/SHA256SUMS.txt) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md)
+- **Companion Project**: [TiyaMusic](https://github.com/jcksprwx/TiyaMusic) (also linked in *Settings → About*)
 
-**What's included in v1.0.0:**
+**What's new in v1.0.1:**
+- Added direct link to **TiyaMusic** (`https://github.com/jcksprwx/TiyaMusic`) in *Settings → About*
+- Version upgrade (`v1.0.0` → `v1.0.1`) supporting one-click in-app auto-update via GitHub Releases API
 - Full TiyaTube rebrand (`tiyatube.exe`, `com.tiyatube.desktop`, `tiyatube://`, `%APPDATA%\TiyaTube`) with non-destructive `%APPDATA%\StreamTube` copy migration
 - **Local Media Library** with recursive folder scan, SQLite persistence, cached thumbnails, sidecar subtitles, playlists, favourites, and resume playback
 - **Advanced Keyboard Shortcut Manager** (50 actions across General, Player, Local Library & Multi-Window, 3 profiles, conflict detection, JSON import/export)
@@ -148,13 +151,13 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 
 ## Install
 
-Get the latest build (`v1.0.0`) from the [Releases page](https://github.com/jcksprwx/TiyaTube/releases):
+Get the latest build (`v1.0.1`) from the [Releases page](https://github.com/jcksprwx/TiyaTube/releases):
 
-**Windows 10/11 (64-bit)**: run [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.0/TiyaTube-Setup.exe). It installs for
+**Windows 10/11 (64-bit)**: run [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Setup.exe). It installs for
 your user only, so no administrator prompt, and the app updates itself when a new
 release comes out (*Settings → About*).
 To run it without installing, choose *Extract All* on
-[`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.0/TiyaTube-Windows-x64.zip), then open `tiyatube.exe` in the extracted
+[`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Windows-x64.zip), then open `tiyatube.exe` in the extracted
 folder with `libmpv-2.dll` beside it. It doesn't need the Visual C++ runtime.
 After you extract a build with portable update support, use *Settings → About*
 for future updates. TiyaTube replaces the app files in that folder and
@@ -199,7 +202,7 @@ You can also install them with your package manager instead.
 
 ### Verifying a download
 
-Each release provides SHA-256 checksums in [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.0/SHA256SUMS.txt) and GitHub asset SHA-256 digests (`v1.0.0` SHA-256: `063e2c4bb077413e002d8354ec71fdf075dd94b1516b3cc12e98f2cad8297372` for `TiyaTube-Setup.exe` and `d428016c50c9d2451b07008fb9fe3bbcf64cb3a71c0b3e8dff666bcc7ed1ae2c` for `TiyaTube-Windows-x64.zip`). On Windows:
+Each release provides SHA-256 checksums in [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/SHA256SUMS.txt) alongside GitHub asset SHA-256 digests. On Windows:
 
 ```powershell
 Get-FileHash TiyaTube-Setup.exe -Algorithm SHA256
@@ -239,7 +242,7 @@ else, copy `libmpv-2.dll` next to it.
 To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run:
 
 ```powershell
-ISCC.exe /DAppVersion=1.0.0 installer\tiyatube.iss
+ISCC.exe /DAppVersion=1.0.1 installer\tiyatube.iss
 ```
 
 It lands in `dist\`. On Linux, install the packages listed in

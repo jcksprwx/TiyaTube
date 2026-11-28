@@ -1,7 +1,7 @@
-# TiyaTube v1.0.0 — Final Production Release Report
+# TiyaTube v1.0.1 — Final Production Release Report
 
 **Target Platform**: Windows 10 / Windows 11 x64 (`x86_64-pc-windows-msvc` / `x86_64-pc-windows-gnu`)  
-**Version**: `1.0.0` (`Cargo.toml`)  
+**Version**: `1.0.1` (`Cargo.toml`)  
 **Author**: Rituraj  
 **Repository**: `https://github.com/jcksprwx/TiyaTube`
 **Bundle ID**: `com.tiyatube.desktop`  

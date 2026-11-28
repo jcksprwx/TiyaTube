@@ -1,10 +1,15 @@
-# TiyaTube v1.0.0 — Windows Release Notes
+# TiyaTube v1.0.1 — Windows Release Notes
 
 TiyaTube is a native Windows 10/11 x64 desktop media and YouTube client authored by **Rituraj** ([github.com/jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), written in Rust with GPU-accelerated GPUI rendering, SQLite persistence, and isolated `libmpv` playback. Built upon Stream Tube Desktop by Avaneesh Inamdar under the MIT License.
 
 ---
 
-## Highlights & New Features
+## What's New in v1.0.1
+
+- Added **TiyaMusic** project link ([github.com/jcksprwx/TiyaMusic](https://github.com/jcksprwx/TiyaMusic)) in **Settings → About**
+- Version bump to `1.0.1` for over-the-air GitHub Auto-Update verification (`v1.0.0` → `v1.0.1`)
+
+## Highlights & Features
 
 1. **Full TiyaTube Identity & Non-Destructive Data Migration**
    - Branded executable `tiyatube.exe`, bundle ID `com.tiyatube.desktop`, URL protocol `tiyatube://` (with legacy `streamtube://` support), per-user data directory `%APPDATA%\TiyaTube`, red/violet dark identity, custom icons, and startup splash screen.
