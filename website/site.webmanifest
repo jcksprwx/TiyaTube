@@ -1,10 +1,10 @@
 {
   "name": "TiyaTube",
   "short_name": "TiyaTube",
-  "description": "A fast, native Windows YouTube & local media desktop app written in Rust + GPUI.",
-  "start_url": "/TiyaTube/",
+  "description": "A fast, native Windows YouTube & local media desktop app written in Rust + GPUI by Rituraj.",
+  "start_url": "/",
   "display": "standalone",
-  "background_color": "#08080d",
+  "background_color": "#050508",
   "theme_color": "#ff0033",
   "icons": [
     {
