@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TiyaTube — A fast, native YouTube &amp; local media desktop app for Windows</title>
+<meta name="description" content="TiyaTube is a free, open-source Windows YouTube and local media desktop client written in Rust + GPUI by Rituraj. No browser, no ads, SponsorBlock, DeArrow, Local Library, Multi-Window Player &amp; Theme Studio.">
+<link rel="canonical" href="https://jcksprwx.github.io/TiyaTube/">
+<meta name="author" content="Rituraj">
+<meta name="theme-color" content="#08080d">
+<meta name="color-scheme" content="dark">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TiyaTube">
+<meta property="og:title" content="TiyaTube — YouTube &amp; local media, without the browser">
+<meta property="og:description" content="Native Windows 10/11 desktop client in Rust + GPUI + libmpv. Zero ads, SponsorBlock, DeArrow, Local Media Library, 50 customizable shortcuts, and multi-window playback.">
+<meta property="og:url" content="https://jcksprwx.github.io/TiyaTube/">
+<meta property="og:image" content="https://jcksprwx.github.io/TiyaTube/icon-512.png">
+
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="manifest" href="site.webmanifest">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css?v=__V__">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="nav">
+  <a class="nav__brand" href="#top" aria-label="TiyaTube home">
+    <img src="logo.svg" alt="" width="28" height="28">
+    <span>Tiya<b>Tube</b></span>
+  </a>
+  <nav class="nav__links" aria-label="Sections">
+    <a href="#features">Features</a>
+    <a href="#multi-window">Multi-Window</a>
+    <a href="#themes">Theme Studio</a>
+    <a href="#download">Download</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <div class="nav__actions">
+    <a class="gh-pill" href="https://github.com/jcksprwx/TiyaTube" target="_blank" rel="noopener">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.25 3.34.95.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.84 1.18 3.1 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.18c0 .31.21.67.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+      <span class="gh-pill__label">GitHub</span>
+      <span class="gh-pill__count" id="gh-stars">—</span>
+    </a>
+    <a class="btn btn--sm btn--accent" href="#download">Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <canvas class="hero__bg" aria-hidden="true"></canvas>
+    <div class="hero__grain" aria-hidden="true"></div>
+
+    <div class="hero__inner">
+      <div class="hero__pill">
+        <span class="hero__dot" aria-hidden="true"></span>
+        <span id="latest-tag">v__VERSION__ · Windows 10/11 x64</span>
+      </div>
+
+      <h1 class="hero__title" id="hero-title">YouTube &amp; local media, <em>without the browser.</em></h1>
+
+      <p class="hero__sub">
+        A fast, native Windows desktop client written in Rust with GPU-accelerated GPUI rendering and isolated <code>libmpv</code> playback. Zero ads, SponsorBlock, DeArrow, Return YouTube Dislike, Local Media Library, 50 customizable shortcuts, and multi-window playback.
+      </p>
+
+      <div class="hero__cta">
+        <a class="btn btn--lg btn--primary" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Setup.exe">
+          Download Windows Installer
+        </a>
+        <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Windows-x64.zip">
+          Portable ZIP
+        </a>
+        <a class="btn btn--lg btn--ghost" href="https://github.com/jcksprwx/TiyaTube" target="_blank" rel="noopener">
+          View Source
+        </a>
+      </div>
+
+      <p class="hero__meta">
+        MIT License · Authored by <strong>Rituraj</strong> · Companion project: <a href="https://github.com/jcksprwx/TiyaMusic" target="_blank" rel="noopener">TiyaMusic</a>
+      </p>
+
+      <!-- Native GPUI UI preview -->
+      <div class="appframe" role="img" aria-label="TiyaTube native desktop interface preview">
+        <div class="appframe__bar">
+          <div class="appframe__tabs">
+            <span class="appframe__tab is-active"><i></i> Home</span>
+            <span class="appframe__tab">Local Library</span>
+            <span class="appframe__tab">Player #2</span>
+          </div>
+          <div class="appframe__search">Search YouTube or local media…</div>
+          <div class="appframe__win" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+        <div class="appframe__body">
+          <aside class="appframe__side" aria-hidden="true">
+            <div class="appframe__nav is-active"><span>Home</span><small>12</small></div>
+            <div class="appframe__nav"><span>Shorts</span></div>
+            <div class="appframe__nav"><span>Subscriptions</span></div>
+            <div class="appframe__nav"><span>Explore</span></div>
+            <div class="appframe__nav"><span>Music</span></div>
+            <div class="appframe__nav"><span>Local Library</span><small>SQLite</small></div>
+            <div class="appframe__nav"><span>History</span></div>
+            <div class="appframe__nav"><span>Watch Later</span></div>
+            <div class="appframe__nav"><span>Liked Videos</span></div>
+            <div class="appframe__nav"><span>Downloads</span></div>
+            <div class="appframe__nav"><span>Playlists</span></div>
+            <div class="appframe__nav"><span>Settings</span></div>
+          </aside>
+          <div class="appframe__main">
+            <div class="appframe__chips">
+              <span class="appframe__chip is-active">For you</span>
+              <span class="appframe__chip">Recently uploaded</span>
+              <span class="appframe__chip">Local Videos</span>
+              <span class="appframe__chip">FLAC &amp; Lossless</span>
+            </div>
+            <div class="appframe__grid">
+              <article class="vcard">
+                <div class="vcard__thumb">
+                  <span class="vcard__sb">SponsorBlock</span>
+                  <span class="vcard__badge">1080p60</span>
+                </div>
+                <div class="vcard__title">Direct YouTube streams with zero pre-roll ads</div>
+                <div class="vcard__meta">DeArrow · Return YouTube Dislike</div>
+              </article>
+              <article class="vcard">
+                <div class="vcard__thumb vcard__thumb--alt1">
+                  <span class="vcard__badge">MKV · 4K</span>
+                </div>
+                <div class="vcard__title">Local Library · Cached thumbnails &amp; sidecar SRT</div>
+                <div class="vcard__meta">Resume playback · Favourites</div>
+              </article>
+              <article class="vcard">
+                <div class="vcard__thumb vcard__thumb--alt2">
+                  <span class="vcard__badge">Window #2</span>
+                </div>
+                <div class="vcard__title">Independent libmpv window with its own queue</div>
+                <div class="vcard__meta">Always-on-top · Per-window volume</div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats" aria-label="By the numbers">
+    <div class="stats__grid">
+      <div class="stat">
+        <div class="stat__num">0</div>
+        <div class="stat__label">Ads, trackers, or Electron bloat</div>
+      </div>
+      <div class="stat">
+        <div class="stat__num">50</div>
+        <div class="stat__label">Customizable keyboard shortcuts</div>
+      </div>
+      <div class="stat">
+        <div class="stat__num">1–6</div>
+        <div class="stat__label">Independent native player windows</div>
+      </div>
+      <div class="stat">
+        <div class="stat__num">6</div>
+        <div class="stat__label">Built-in Theme Studio presets</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features" aria-labelledby="features-title">
+    <div class="section__head">
+      <div class="eyebrow">Features</div>
+      <h2 class="section__title" id="features-title">Everything YouTube desktop should have been.</h2>
+      <p class="section__sub">Built on native Rust, GPUI, SQLite, and <code>libmpv</code> — preserving full YouTube parity while adding a complete offline library and multi-window architecture.</p>
+    </div>
+
+    <div class="bento">
+      <article class="card">
+        <div class="card__icon" aria-hidden="true">⚡</div>
+        <h3>Zero Ads &amp; Noise Filters</h3>
+        <p>Direct stream playback avoids pre-roll, mid-roll, and banner ads completely, paired with built-in SponsorBlock, DeArrow, Return YouTube Dislike, and channel/keyword filters.</p>
+        <div class="card__tags"><span class="tag">SponsorBlock</span><span class="tag">DeArrow</span><span class="tag">RYD</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card__icon" aria-hidden="true">🎞️</div>
+        <h3>Native Local Media Library</h3>
+        <p>Import individual files or scan nested folders for MP4, MKV, MOV, AVI, WebM, MP3, FLAC, WAV, AAC, and M4A with cached thumbnails, sidecar subtitles, playlists, and resume.</p>
+        <div class="card__tags"><span class="tag">SQLite v2</span><span class="tag">Thumbnails</span><span class="tag">Non-destructive</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card__icon" aria-hidden="true">⌨️</div>
+        <h3>Keyboard Shortcut Manager</h3>
+        <p>Customize 50 actions across General, Player, Local Library, and Multi-Window under Settings with Default, Media, and Custom profiles, conflict checks, and JSON import/export.</p>
+        <div class="card__tags"><span class="tag">50 actions</span><span class="tag">Conflict guard</span><span class="tag">JSON</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card__icon" aria-hidden="true">📥</div>
+        <h3>Downloads &amp; Transcripts</h3>
+        <p>Fetch video, audio, SponsorBlock chapters, and plain-text or SRT transcripts through <code>yt-dlp</code> and FFmpeg—with in-app SHA-256 verified tool downloads.</p>
+        <div class="card__tags"><span class="tag">yt-dlp</span><span class="tag">FFmpeg</span><span class="tag">SRT / TXT</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card__icon" aria-hidden="true">🪟</div>
+        <h3>Windows Integration</h3>
+        <p>System tray minimization, Windows SMTC media keys, floating Picture-in-Picture, browser tabs, <code>tiyatube://</code> links, and safe migration from <code>%APPDATA%\StreamTube</code>.</p>
+        <div class="card__tags"><span class="tag">Tray</span><span class="tag">SMTC</span><span class="tag">tiyatube://</span></div>
+      </article>
+
+      <article class="card">
+        <div class="card__icon" aria-hidden="true">🔄</div>
+        <h3>Auto-Update Built In</h3>
+        <p>Checks GitHub Releases automatically at startup or in Settings → About, verifies SHA-256 checksums, and updates both installed and portable copies cleanly.</p>
+        <div class="card__tags"><span class="tag">GitHub API</span><span class="tag">SHA-256</span><span class="tag">Portable-ready</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="multi-window" aria-labelledby="mw-title">
+    <div class="section__head">
+      <div class="eyebrow">Architecture</div>
+      <h2 class="section__title" id="mw-title">Independent player windows, library &amp; shortcuts.</h2>
+      <p class="section__sub">Open separate native GPUI player windows without losing tabs or floating Picture-in-Picture.</p>
+    </div>
+
+    <div class="showcase">
+      <div class="tabs" role="tablist" aria-label="TiyaTube systems">
+        <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="windows">
+          <h4>Multiple Player Windows</h4>
+          <p>Isolated libmpv engine, queue, audio track, subtitles, speed, and always-on-top per window.</p>
+        </button>
+        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="library">
+          <h4>Local Library &amp; Resume</h4>
+          <p>Background folder scanning skips system/hidden folders and never modifies your media files.</p>
+        </button>
+        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="shortcuts">
+          <h4>Shortcut Profiles</h4>
+          <p>Respects focused text inputs, prevents invalid bindings, and applies changes live.</p>
+        </button>
+      </div>
+
+      <div class="panel">
+        <div class="panel__pane is-active" data-pane="windows">
+          <h3 style="margin:0 0 8px; font:700 22px/1.2 var(--display);">WindowManager &amp; PlayerSession</h3>
+          <p style="margin:0; color:var(--ink-2);">Default cap of 3 concurrent windows (configurable 1–6) with remembered per-slot geometry and live CPU/RAM telemetry.</p>
+          <div class="win-row">
+            <div class="mini-win">
+              <div class="mini-win__top"><span>Window #1</span><span>1.0× · Vol 80%</span></div>
+              <div class="mini-win__bar"><i style="width:62%"></i></div>
+              <div class="mini-win__meta">YouTube · 1080p · HWDec active</div>
+            </div>
+            <div class="mini-win">
+              <div class="mini-win__top"><span>Window #2</span><span>Pinned · 1.25×</span></div>
+              <div class="mini-win__bar"><i style="width:38%"></i></div>
+              <div class="mini-win__meta">Local MKV · Track #2 · SRT</div>
+            </div>
+            <div class="mini-win">
+              <div class="mini-win__top"><span>Window #3</span><span>Queue (4)</span></div>
+              <div class="mini-win__bar"><i style="width:85%"></i></div>
+              <div class="mini-win__meta">Music Mix · Independent audio</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel__pane" data-pane="library">
+          <h3 style="margin:0 0 8px; font:700 22px/1.2 var(--display);">SQLite v2 Local Media Index</h3>
+          <p style="margin:0; color:var(--ink-2);">Fast metadata probing for WAV/FLAC/MP3 offline + ffprobe/libmpv support, missing-file detection, grid &amp; list views, playlists, and favourites.</p>
+          <div class="kbd-list">
+            <div class="kbd-item"><span>Formats</span><code>MP4 MKV MOV AVI WebM MP3 FLAC WAV AAC M4A</code></div>
+            <div class="kbd-item"><span>Subtitles</span><code>SRT · VTT · ASS · SSA · SUB</code></div>
+            <div class="kbd-item"><span>Safety</span><span>Never deletes source files</span></div>
+            <div class="kbd-item"><span>Storage</span><code>%APPDATA%\TiyaTube\tiyatube.db</code></div>
+          </div>
+        </div>
+
+        <div class="panel__pane" data-pane="shortcuts">
+          <h3 style="margin:0 0 8px; font:700 22px/1.2 var(--display);">Live Key Capture &amp; Conflict Guard</h3>
+          <p style="margin:0; color:var(--ink-2);">Switch between Default, Media, and Custom profiles or export your bindings as JSON.</p>
+          <div class="kbd-list">
+            <div class="kbd-item"><span>Play / Pause</span><kbd>Space / K</kbd></div>
+            <div class="kbd-item"><span>Open New Player Window</span><kbd>Ctrl + Shift + N</kbd></div>
+            <div class="kbd-item"><span>Toggle Always-on-Top</span><kbd>Ctrl + Shift + T</kbd></div>
+            <div class="kbd-item"><span>Cycle Aspect Ratio</span><kbd>Z</kbd></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="themes" aria-labelledby="themes-title">
+    <div class="section__head">
+      <div class="eyebrow">Theme Studio</div>
+      <h2 class="section__title" id="themes-title">Six curated presets. Nine live color tokens.</h2>
+      <p class="section__sub">Switch between Dark, Light, Windows System, or Custom themes—and adjust layout density, sidebar width, and corner radii in real time.</p>
+    </div>
+
+    <div class="themes-bar" role="group" aria-label="Theme presets">
+      <button class="swatch-btn is-active" type="button" data-preset="tiyatube-red"><span class="swatch-dot" style="background:linear-gradient(135deg,#ff0033,#7a3cf5)"></span>TiyaTube Red</button>
+      <button class="swatch-btn" type="button" data-preset="midnight"><span class="swatch-dot" style="background:linear-gradient(135deg,#3ea6ff,#6366f1)"></span>Midnight</button>
+      <button class="swatch-btn" type="button" data-preset="violet"><span class="swatch-dot" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)"></span>Violet</button>
+      <button class="swatch-btn" type="button" data-preset="ocean"><span class="swatch-dot" style="background:linear-gradient(135deg,#06b6d4,#3b82f6)"></span>Ocean</button>
+      <button class="swatch-btn" type="button" data-preset="light"><span class="swatch-dot" style="background:linear-gradient(135deg,#f6f7fb,#ff0033)"></span>Light</button>
+      <button class="swatch-btn" type="button" data-preset="win-native"><span class="swatch-dot" style="background:linear-gradient(135deg,#0078d4,#60cdff)"></span>Windows Native</button>
+    </div>
+
+    <div class="theme-preview" id="theme-preview">
+      <div class="theme-preview__grid">
+        <div class="theme-preview__side">
+          <div class="theme-preview__pill">Active Theme</div>
+          <div style="font-size:13px; opacity:0.85; line-height:1.9;">
+            Home<br>Shorts<br>Local Library<br>Theme Studio
+          </div>
+        </div>
+        <div class="theme-preview__cards">
+          <div class="theme-preview__card">
+            <div class="theme-preview__thumb"></div>
+            <div style="font-size:13px; font-weight:700;">Primary &amp; Secondary</div>
+            <div style="font-size:12px; opacity:0.7;">Hex editor + instant apply</div>
+          </div>
+          <div class="theme-preview__card">
+            <div class="theme-preview__thumb"></div>
+            <div style="font-size:13px; font-weight:700;">Density &amp; Radii</div>
+            <div style="font-size:12px; opacity:0.7;">Sidebar 180–320 px</div>
+          </div>
+          <div class="theme-preview__card">
+            <div class="theme-preview__thumb"></div>
+            <div style="font-size:13px; font-weight:700;">Save &amp; Share JSON</div>
+            <div style="font-size:12px; opacity:0.7;">Rename, duplicate, export</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="download" aria-labelledby="download-title">
+    <div class="dl-box">
+      <div>
+        <div class="eyebrow">Download</div>
+        <h2 id="download-title">Get TiyaTube for Windows</h2>
+        <p>Per-user installation into <code>%LOCALAPPDATA%\Programs\TiyaTube</code> with zero UAC prompts—or extract the portable ZIP anywhere. Future updates install cleanly from <strong>Settings → About</strong>.</p>
+        <div class="dl-actions">
+          <a class="btn btn--lg btn--accent" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Setup.exe">
+            Download TiyaTube-Setup.exe
+          </a>
+          <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Windows-x64.zip">
+            Portable ZIP
+          </a>
+        </div>
+        <div class="dl-meta">
+          <div id="setup-meta">TiyaTube-Setup.exe · Windows 10/11 x64</div>
+          <div id="zip-meta">TiyaTube-Windows-x64.zip · Includes libmpv-2.dll &amp; tiyatube.portable</div>
+          <div style="margin-top:6px;">
+            <a id="sums-link" href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a> ·
+            <a href="https://github.com/jcksprwx/TiyaTube/releases" target="_blank" rel="noopener">All Releases</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="dl-verify">
+        <h3>Verify download integrity</h3>
+        <div class="dl-code" id="verify-cmd">Get-FileHash TiyaTube-Setup.exe -Algorithm SHA256</div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn--sm btn--ghost" id="copy-verify" type="button">Copy PowerShell check</button>
+          <a class="btn btn--sm btn--ghost" href="https://github.com/jcksprwx/TiyaTube/blob/main/RELEASE_NOTES.md" target="_blank" rel="noopener">Release Notes</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="section__head">
+      <div class="eyebrow">FAQ</div>
+      <h2 class="section__title" id="faq-title">Questions, answered.</h2>
+    </div>
+    <div class="faq__list">
+      <details class="faq__item">
+        <summary>Does TiyaTube migrate existing Stream Tube data safely?</summary>
+        <p>Yes. On first launch, TiyaTube copies your existing <code>%APPDATA%\StreamTube</code> profile into <code>%APPDATA%\TiyaTube</code> non-destructively—never deleting your original Stream Tube files.</p>
+      </details>
+      <details class="faq__item">
+        <summary>How does automatic updating work?</summary>
+        <p>TiyaTube checks <code>https://api.github.com/repos/jcksprwx/TiyaTube/releases/latest</code> (with pre-release fallback), verifies the installer’s SHA-256 checksum, and runs a silent in-place update on Windows.</p>
+      </details>
+      <details class="faq__item">
+        <summary>Do I need a Google account or Visual C++ Redistributable?</summary>
+        <p>No. You can browse, subscribe locally, play local media, and download videos without signing in, and the Windows build carries its runtime dependencies with <code>libmpv-2.dll</code> included.</p>
+      </details>
+      <details class="faq__item">
+        <summary>Are user files deleted when uninstalling?</summary>
+        <p>No. The uninstaller removes application binaries, shortcuts, and the <code>tiyatube://</code> protocol key while keeping your database, settings, playlists, shortcuts, and custom themes in <code>%APPDATA%\TiyaTube</code>.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div>TiyaTube v__VERSION__ · Authored by <strong>Rituraj</strong> · MIT License · Based on Stream Tube Desktop by Avaneesh Inamdar</div>
+  <div class="footer__links">
+    <a href="https://github.com/jcksprwx/TiyaTube" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/jcksprwx/TiyaTube/releases" target="_blank" rel="noopener">Releases</a>
+    <a href="https://github.com/jcksprwx/TiyaMusic" target="_blank" rel="noopener">TiyaMusic</a>
+    <a href="https://github.com/jcksprwx/TiyaTube/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+  </div>
+</footer>
+
+<script src="main.js?v=__V__" defer></script>
+</body>
+</html>

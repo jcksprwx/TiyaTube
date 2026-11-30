@@ -1,0 +1,178 @@
+/* TiyaTube website interactivity — live GitHub release hydration, ambient canvas, theme preview, tabs */
+(() => {
+  const REPO = "jcksprwx/TiyaTube";
+  const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+  const REPO_API = `https://api.github.com/repos/${REPO}`;
+
+  // 1. Frosted nav on scroll
+  const nav = document.getElementById("nav");
+  if (nav) {
+    const onScroll = () => nav.classList.toggle("is-scrolled", window.scrollY > 18);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
+  // 2. Ambient red-violet hero gradient canvas
+  const canvas = document.querySelector(".hero__bg");
+  if (canvas && canvas.getContext) {
+    const ctx = canvas.getContext("2d");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let w = 0;
+    let h = 0;
+    let t = 0;
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      w = canvas.width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+      h = canvas.height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    };
+    const draw = () => {
+      if (!w || !h) return;
+      ctx.clearRect(0, 0, w, h);
+      const x1 = w * (0.32 + Math.sin(t * 0.4) * 0.08);
+      const y1 = h * (0.24 + Math.cos(t * 0.35) * 0.05);
+      const g1 = ctx.createRadialGradient(x1, y1, 0, x1, y1, w * 0.55);
+      g1.addColorStop(0, "rgba(255, 0, 51, 0.34)");
+      g1.addColorStop(0.55, "rgba(255, 0, 51, 0.08)");
+      g1.addColorStop(1, "rgba(8, 8, 13, 0)");
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, w, h);
+
+      const x2 = w * (0.68 + Math.cos(t * 0.32) * 0.08);
+      const y2 = h * (0.32 + Math.sin(t * 0.28) * 0.06);
+      const g2 = ctx.createRadialGradient(x2, y2, 0, x2, y2, w * 0.52);
+      g2.addColorStop(0, "rgba(122, 60, 245, 0.34)");
+      g2.addColorStop(0.55, "rgba(122, 60, 245, 0.08)");
+      g2.addColorStop(1, "rgba(8, 8, 13, 0)");
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, w, h);
+    };
+    resize();
+    draw();
+    canvas.classList.add("is-ready");
+    window.addEventListener("resize", () => { resize(); draw(); }, { passive: true });
+    if (!reduced) {
+      let raf = 0;
+      const tick = () => {
+        t += 0.012;
+        draw();
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) cancelAnimationFrame(raf);
+        else raf = requestAnimationFrame(tick);
+      });
+    }
+  }
+
+  // 3. Interactive Showcase Tabs
+  const tabBtns = document.querySelectorAll("[data-tab]");
+  const panes = document.querySelectorAll("[data-pane]");
+  tabBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-tab");
+      tabBtns.forEach((b) => {
+        const active = b.getAttribute("data-tab") === target;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      panes.forEach((p) => {
+        p.classList.toggle("is-active", p.getAttribute("data-pane") === target);
+      });
+    });
+  });
+
+  // 4. Interactive Theme Studio Preview
+  const presets = {
+    "tiyatube-red": { bg: "#0a0a0f", side: "#0e0e15", card: "#14141e", text: "#f5f5fa", border: "rgba(255,255,255,0.1)", accent: "#ff0033", sec: "#7a3cf5" },
+    "midnight":     { bg: "#07090f", side: "#0a0d16", card: "#101524", text: "#f8fafc", border: "rgba(255,255,255,0.1)", accent: "#3ea6ff", sec: "#6366f1" },
+    "violet":       { bg: "#0b0814", side: "#100b1d", card: "#181329", text: "#f3e8ff", border: "rgba(192,132,252,0.2)", accent: "#8b5cf6", sec: "#ec4899" },
+    "ocean":        { bg: "#07111a", side: "#0a1724", card: "#102233", text: "#ecfeff", border: "rgba(56,189,248,0.2)", accent: "#06b6d4", sec: "#3b82f6" },
+    "light":        { bg: "#f6f7fb", side: "#eef0f6", card: "#ffffff", text: "#111827", border: "rgba(17,24,39,0.12)", accent: "#ff0033", sec: "#7a3cf5" },
+    "win-native":   { bg: "#1c1c1e", side: "#242427", card: "#2b2b2f", text: "#f4f4f5", border: "rgba(255,255,255,0.12)", accent: "#0078d4", sec: "#60cdff" }
+  };
+  const preview = document.getElementById("theme-preview");
+  const swatchBtns = document.querySelectorAll("[data-preset]");
+  swatchBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-preset");
+      const th = presets[id];
+      if (!th || !preview) return;
+      swatchBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+      preview.style.setProperty("--tp-bg", th.bg);
+      preview.style.setProperty("--tp-side", th.side);
+      preview.style.setProperty("--tp-card", th.card);
+      preview.style.setProperty("--tp-text", th.text);
+      preview.style.setProperty("--tp-border", th.border);
+      preview.style.setProperty("--tp-accent", th.accent);
+      preview.style.setProperty("--tp-sec", th.sec);
+    });
+  });
+
+  // 5. Copy checksum verification command
+  const copyBtn = document.getElementById("copy-verify");
+  const copyCode = document.getElementById("verify-cmd");
+  if (copyBtn && copyCode) {
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(copyCode.textContent.trim());
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => { copyBtn.textContent = prev; }, 1600);
+      } catch {
+        // clipboard may be blocked in non-HTTPS local preview
+      }
+    });
+  }
+
+  // 6. Live GitHub star count & latest release hydration
+  fetch(REPO_API, { headers: { Accept: "application/vnd.github+json" } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      const el = document.getElementById("gh-stars");
+      if (el && d && typeof d.stargazers_count === "number") {
+        el.textContent = d.stargazers_count.toLocaleString();
+      }
+    })
+    .catch(() => {});
+
+  fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rel) => {
+      if (!rel || !rel.tag_name) return;
+      const ver = rel.tag_name;
+      const badge = document.getElementById("latest-tag");
+      if (badge) badge.textContent = `${ver} · Windows 10/11 x64`;
+
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const setup = assets.find((a) => /setup\.exe$/i.test(a.name));
+      const zip = assets.find((a) => /\.zip$/i.test(a.name));
+      const sums = assets.find((a) => /sha256sums\.txt$/i.test(a.name));
+
+      const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      if (setup) {
+        document.querySelectorAll("[data-dl-setup]").forEach((a) => {
+          a.href = setup.browser_download_url;
+        });
+        const meta = document.getElementById("setup-meta");
+        if (meta && setup.size) {
+          const digest = setup.digest ? ` · ${setup.digest.slice(0, 19)}…` : "";
+          meta.textContent = `${setup.name} (${mb(setup.size)})${digest}`;
+        }
+      }
+      if (zip) {
+        document.querySelectorAll("[data-dl-zip]").forEach((a) => {
+          a.href = zip.browser_download_url;
+        });
+        const zmeta = document.getElementById("zip-meta");
+        if (zmeta && zip.size) {
+          zmeta.textContent = `${zip.name} (${mb(zip.size)})`;
+        }
+      }
+      if (sums) {
+        const slink = document.getElementById("sums-link");
+        if (slink) slink.href = sums.browser_download_url;
+      }
+    })
+    .catch(() => {});
+})();
