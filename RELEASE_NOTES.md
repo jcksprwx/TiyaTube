@@ -1,10 +1,19 @@
-# TiyaTube v1.0.2 — Release Notes
+# TiyaTube v1.0.3 — Release Notes
 
 TiyaTube is a native desktop media and YouTube client for **Windows (x64 & ARM64)**, **macOS (Apple Silicon)**, and **Linux (x86_64)** authored by **Rituraj** ([github.com/jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), written in Rust with GPU-accelerated GPUI rendering, SQLite persistence, and isolated `libmpv` playback. Built upon Stream Tube Desktop by Avaneesh Inamdar under the MIT License.
 
 ---
 
-## What's New in v1.0.2
+## What's New in v1.0.3
+
+- **Updated Windows App & Shortcut Icons**: Regenerated all 7 accent `.png` and `.ico` variants (`assets/accent/`, including resource `101`) from the new TiyaTube logo so the window titlebar, taskbar, Start Menu, and Desktop shortcuts display the updated icon.
+- **Auto-Updater Architecture Fix**: Fixed `pick_asset` in `src/updater.rs` to distinguish `TiyaTube-Setup.exe` (x64) from `TiyaTube-Setup-arm64.exe` (ARM64) by `target_arch` instead of picking alphabetically.
+- **Website Updates**: Added `TiyaTube-1.0.3-macos-arm64.dmg` and updated platform links and animations on `tiyatube.pages.dev`.
+- **Full Cross-Platform Automated Release**: Builds and publishes **Windows x64**, **Windows ARM64**, **macOS ARM64 (`.dmg`)**, and **Linux x86_64** (`AppImage`, `.deb`, `.rpm`, `.tar.gz`).
+
+---
+
+## Previous Release (v1.0.2)
 
 ### Platforms & Automated Releases
 - **Windows x64** (`TiyaTube-Setup.exe`, `TiyaTube-Windows-x64.zip`)
