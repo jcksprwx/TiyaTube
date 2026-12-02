@@ -392,7 +392,9 @@ mod tests {
 
     #[test]
     fn assets_come_from_this_repo_with_a_checksum() {
-        let ext = if cfg!(windows) {
+        let ext = if cfg!(all(windows, target_arch = "aarch64")) {
+            "Setup-arm64.exe"
+        } else if cfg!(windows) {
             "Setup.exe"
         } else if cfg!(target_os = "macos") {
             "macos-arm64.dmg"
