@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=__V__">
+<link rel="stylesheet" href="styles.css?v=1.0.2">
 </head>
 <body>
 <div class="page-loader" id="page-loader" aria-hidden="true">
@@ -71,7 +71,7 @@
     <div class="hero__inner">
       <div class="hero__pill">
         <span class="hero__dot" aria-hidden="true"></span>
-        <span id="latest-tag">v__VERSION__ · Windows 10/11 x64</span>
+        <span id="latest-tag">v1.0.2 · Windows (x64 / ARM64) &amp; Linux</span>
       </div>
 
       <h1 class="hero__title" id="hero-title">Watch YouTube &amp; local media, <em>natively.</em></h1>
@@ -81,14 +81,14 @@
       </p>
 
       <div class="hero__cta">
-        <a class="btn btn--lg btn--primary" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Setup.exe">
+        <a class="btn btn--lg btn--primary" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Setup.exe">
           Download Windows Installer
         </a>
-        <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Windows-x64.zip">
+        <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Windows-x64.zip">
           Portable ZIP
         </a>
-        <a class="btn btn--lg btn--ghost" href="https://github.com/jcksprwx/TiyaTube" target="_blank" rel="noopener">
-          GitHub Repo
+        <a class="btn btn--lg btn--ghost" data-dl-appimage href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-x86_64.AppImage">
+          Linux AppImage
         </a>
       </div>
 
@@ -377,21 +377,57 @@
     <div class="dl-box">
       <div>
         <div class="eyebrow">Download</div>
-        <h2 id="download-title">Get TiyaTube for Windows</h2>
-        <p>Per-user installation into <code>%LOCALAPPDATA%\Programs\TiyaTube</code> with zero UAC prompts—or extract the portable ZIP anywhere. Future releases update automatically from <strong>Settings → About</strong>.</p>
-        <div class="dl-actions">
-          <a class="btn btn--lg btn--accent" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Setup.exe">
-            Download TiyaTube-Setup.exe
-          </a>
-          <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/TiyaTube-Windows-x64.zip">
-            Portable ZIP
-          </a>
+        <h2 id="download-title">Get TiyaTube for Windows &amp; Linux</h2>
+        <p>Per-user Windows installation into <code>%LOCALAPPDATA%\Programs\TiyaTube</code> with zero UAC prompts, portable ZIPs, and self-contained Linux packages. Future releases update automatically from <strong>Settings → About</strong>.</p>
+
+        <div class="dl-group">
+          <div class="dl-group__label">Windows x64</div>
+          <div class="dl-actions">
+            <a class="btn btn--lg btn--accent" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Setup.exe">
+              TiyaTube-Setup.exe
+            </a>
+            <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Windows-x64.zip">
+              Portable ZIP (x64)
+            </a>
+          </div>
         </div>
+
+        <div class="dl-group">
+          <div class="dl-group__label">Windows ARM64</div>
+          <div class="dl-actions">
+            <a class="btn btn--sm btn--ghost" data-dl-arm64-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Setup-arm64.exe">
+              TiyaTube-Setup-arm64.exe
+            </a>
+            <a class="btn btn--sm btn--ghost" data-dl-arm64-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Windows-arm64.zip">
+              Portable ZIP (ARM64)
+            </a>
+          </div>
+        </div>
+
+        <div class="dl-group">
+          <div class="dl-group__label">Linux x86_64</div>
+          <div class="dl-actions">
+            <a class="btn btn--sm btn--ghost" data-dl-appimage href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-x86_64.AppImage">
+              AppImage
+            </a>
+            <a class="btn btn--sm btn--ghost" data-dl-deb href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/tiyatube_1.0.2_amd64.deb">
+              .deb (Debian/Ubuntu)
+            </a>
+            <a class="btn btn--sm btn--ghost" data-dl-rpm href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/tiyatube-1.0.2.x86_64.rpm">
+              .rpm (Fedora/RHEL)
+            </a>
+            <a class="btn btn--sm btn--ghost" data-dl-tar href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-linux-x86_64.tar.gz">
+              .tar.gz
+            </a>
+          </div>
+        </div>
+
         <div class="dl-meta">
           <div id="setup-meta">TiyaTube-Setup.exe · Windows 10/11 x64</div>
           <div id="zip-meta">TiyaTube-Windows-x64.zip · Includes libmpv-2.dll &amp; tiyatube.portable</div>
+          <div id="linux-meta">Linux: AppImage includes bundled libmpv</div>
           <div style="margin-top:6px;">
-            <a id="sums-link" href="https://github.com/jcksprwx/TiyaTube/releases/download/v__VERSION__/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a> ·
+            <a id="sums-link" href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a> ·
             <a href="https://github.com/jcksprwx/TiyaTube/releases" target="_blank" rel="noopener">All Releases</a>
           </div>
         </div>
@@ -435,7 +471,7 @@
 </main>
 
 <footer class="footer">
-  <div>TiyaTube v__VERSION__ · Authored by <strong>Rituraj</strong> · MIT License</div>
+  <div>TiyaTube v1.0.2 · Authored by <strong>Rituraj</strong> · MIT License</div>
   <div class="footer__links">
     <a href="https://github.com/jcksprwx/TiyaTube" target="_blank" rel="noopener">GitHub</a>
     <a href="https://github.com/jcksprwx/TiyaTube/releases" target="_blank" rel="noopener">Releases</a>
@@ -444,6 +480,6 @@
   </div>
 </footer>
 
-<script src="main.js?v=__V__" defer></script>
+<script src="main.js?v=1.0.2" defer></script>
 </body>
 </html>

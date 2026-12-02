@@ -267,16 +267,34 @@
     .then((rel) => {
       if (!rel || !rel.tag_name) return;
       const badge = document.getElementById("latest-tag");
-      if (badge) badge.textContent = `${rel.tag_name} · Windows 10/11 x64`;
+      if (badge) badge.textContent = `${rel.tag_name} · Windows (x64 / ARM64) & Linux`;
 
       const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      const setup = assets.find((a) => /setup\.exe$/i.test(a.name));
-      const zip = assets.find((a) => /\.zip$/i.test(a.name));
-      const sums = assets.find((a) => /sha256sums\.txt$/i.test(a.name));
+      const find = (re) => assets.find((a) => re.test(a.name));
+      const setup = find(/^TiyaTube-Setup\.exe$/i) || find(/setup\.exe$/i);
+      const zip = find(/windows-x64\.zip$/i);
+      const arm64Setup = find(/setup-arm64\.exe$/i);
+      const arm64Zip = find(/windows-arm64\.zip$/i);
+      const appimage = find(/\.AppImage$/i);
+      const deb = find(/\.deb$/i);
+      const rpm = find(/\.rpm$/i);
+      const tar = find(/linux.*\.tar\.gz$/i);
+      const sums = find(/sha256sums\.txt$/i);
       const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      const bind = (attr, asset) => {
+        if (asset) document.querySelectorAll(`[${attr}]`).forEach((a) => { a.href = asset.browser_download_url; });
+      };
+
+      bind("data-dl-setup", setup);
+      bind("data-dl-zip", zip);
+      bind("data-dl-arm64-setup", arm64Setup);
+      bind("data-dl-arm64-zip", arm64Zip);
+      bind("data-dl-appimage", appimage);
+      bind("data-dl-deb", deb);
+      bind("data-dl-rpm", rpm);
+      bind("data-dl-tar", tar);
 
       if (setup) {
-        document.querySelectorAll("[data-dl-setup]").forEach((a) => { a.href = setup.browser_download_url; });
         const meta = document.getElementById("setup-meta");
         if (meta && setup.size) {
           const digest = setup.digest ? ` · ${setup.digest.slice(0, 19)}…` : "";
@@ -284,9 +302,12 @@
         }
       }
       if (zip) {
-        document.querySelectorAll("[data-dl-zip]").forEach((a) => { a.href = zip.browser_download_url; });
         const zmeta = document.getElementById("zip-meta");
         if (zmeta && zip.size) zmeta.textContent = `${zip.name} (${mb(zip.size)})`;
+      }
+      if (appimage) {
+        const lmeta = document.getElementById("linux-meta");
+        if (lmeta && appimage.size) lmeta.textContent = `${appimage.name} (${mb(appimage.size)}) · Includes bundled libmpv`;
       }
       if (sums) {
         const slink = document.getElementById("sums-link");

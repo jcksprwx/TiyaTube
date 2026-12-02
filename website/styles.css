@@ -549,7 +549,12 @@ kbd {
 }
 .dl-box h2 { margin: 0 0 10px; font: 800 clamp(28px, 4vw, 40px)/1.08 var(--display); letter-spacing: -0.03em; }
 .dl-box p { margin: 0 0 22px; color: var(--ink-2); }
-.dl-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.dl-group { margin-bottom: 14px; }
+.dl-group__label {
+  font: 600 11.5px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted); margin-bottom: 8px;
+}
+.dl-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
 .dl-meta { font: 500 12.5px/1.6 var(--mono); color: var(--muted); }
 .dl-verify {
   padding: 20px; border-radius: 18px;
