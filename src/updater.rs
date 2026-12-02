@@ -88,7 +88,12 @@ fn pick_asset(assets: &[Value]) -> Option<Asset> {
     let want = |name: &str| {
         let n = name.to_ascii_lowercase();
         if cfg!(windows) {
-            n.ends_with(".exe") && n.contains("setup")
+            let is_setup = n.ends_with(".exe") && n.contains("setup");
+            if cfg!(target_arch = "aarch64") {
+                is_setup && n.contains("arm64")
+            } else {
+                is_setup && !n.contains("arm64")
+            }
         } else if cfg!(target_os = "macos") {
             n.contains("macos") && n.ends_with(".dmg")
         } else {
@@ -414,16 +419,28 @@ mod tests {
             "html_url": "https://github.com/jcksprwx/TiyaTube/releases/tag/v1.0.3",
             "draft": false,
             "prerelease": false,
-            "assets": [{
-                "name": format!("TiyaTube-1.0.3-{ext}"),
-                "browser_download_url": format!("https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-{ext}"),
-                "size": 12345,
-                "digest": format!("sha256:{}", "CD".repeat(32))
-            }]
+            "assets": [
+                {
+                    "name": "TiyaTube-Setup-arm64.exe",
+                    "browser_download_url": "https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Setup-arm64.exe",
+                    "size": 12345
+                },
+                {
+                    "name": format!("TiyaTube-1.0.3-{ext}"),
+                    "browser_download_url": format!("https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-{ext}"),
+                    "size": 12345,
+                    "digest": format!("sha256:{}", "CD".repeat(32))
+                }
+            ]
         });
         let rel = super::parse_release(&payload).expect("valid release payload");
         assert_eq!(rel.tag, "v1.0.3");
         assert!(super::is_newer(&rel.tag, "1.0.0"));
-        assert!(rel.asset.is_some());
+        let picked = rel.asset.expect("matching platform asset");
+        if cfg!(all(windows, target_arch = "aarch64")) {
+            assert_eq!(picked.name, "TiyaTube-Setup-arm64.exe");
+        } else {
+            assert_eq!(picked.name, format!("TiyaTube-1.0.3-{ext}"));
+        }
     }
 }
