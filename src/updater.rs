@@ -89,6 +89,8 @@ fn pick_asset(assets: &[Value]) -> Option<Asset> {
         let n = name.to_ascii_lowercase();
         if cfg!(windows) {
             n.ends_with(".exe") && n.contains("setup")
+        } else if cfg!(target_os = "macos") {
+            n.contains("macos") && n.ends_with(".dmg")
         } else {
             n.contains("linux") && (n.ends_with(".tar.gz") || n.ends_with(".appimage"))
         }
@@ -385,11 +387,17 @@ mod tests {
 
     #[test]
     fn assets_come_from_this_repo_with_a_checksum() {
-        let ext = if cfg!(windows) { "setup.exe" } else { "linux-x86_64.tar.gz" };
+        let ext = if cfg!(windows) {
+            "Setup.exe"
+        } else if cfg!(target_os = "macos") {
+            "macos-arm64.dmg"
+        } else {
+            "linux-x86_64.tar.gz"
+        };
         let asset = |name: &str, url: &str| {
             serde_json::json!({ "name": name, "browser_download_url": url, "size": 5, "digest": format!("sha256:{}", "AB".repeat(32)) })
         };
-        let good = format!("TiyaTube-Setup.exe");
+        let good = format!("TiyaTube-1.0.3-{ext}");
         let ok = pick_asset(&[asset(&good, &format!("https://github.com/{}/releases/download/v1.0.3/{good}", super::REPO))]).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
         // another repository, fork with prefix match, or a name that is a path must be rejected
