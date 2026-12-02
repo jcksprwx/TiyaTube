@@ -210,7 +210,7 @@ fn lib() -> Result<&'static (Library, Fns)> {
         unsafe {
             preload_vulkan_loader();
         }
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let exe_dir = std::env::current_exe()
             .ok()
             .and_then(|e| e.parent().map(|d| d.to_path_buf()));
@@ -219,6 +219,11 @@ fn lib() -> Result<&'static (Library, Fns)> {
         let candidates = linux_candidates(exe_dir.as_deref());
         #[cfg(not(target_os = "linux"))]
         let mut candidates = Vec::new();
+        #[cfg(target_os = "macos")]
+        if let Some(d) = &exe_dir {
+            candidates.extend(LIBRARY_NAMES.iter().map(|name| d.join("../Frameworks").join(name)));
+            candidates.extend(LIBRARY_NAMES.iter().map(|name| d.join(name)));
+        }
         #[cfg(windows)]
         if let Some(d) = &exe_dir {
             candidates.extend(LIBRARY_NAMES.iter().map(|name| d.join(name)));
