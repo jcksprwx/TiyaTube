@@ -267,7 +267,7 @@
     .then((rel) => {
       if (!rel || !rel.tag_name) return;
       const badge = document.getElementById("latest-tag");
-      if (badge) badge.textContent = `${rel.tag_name} · Windows (x64 / ARM64) & Linux`;
+      if (badge) badge.textContent = `${rel.tag_name} · Windows, macOS & Linux`;
 
       const assets = Array.isArray(rel.assets) ? rel.assets : [];
       const find = (re) => assets.find((a) => re.test(a.name));
@@ -275,6 +275,7 @@
       const zip = find(/windows-x64\.zip$/i);
       const arm64Setup = find(/setup-arm64\.exe$/i);
       const arm64Zip = find(/windows-arm64\.zip$/i);
+      const macDmg = find(/macos.*\.dmg$/i);
       const appimage = find(/\.AppImage$/i);
       const deb = find(/\.deb$/i);
       const rpm = find(/\.rpm$/i);
@@ -289,6 +290,7 @@
       bind("data-dl-zip", zip);
       bind("data-dl-arm64-setup", arm64Setup);
       bind("data-dl-arm64-zip", arm64Zip);
+      bind("data-dl-macos-dmg", macDmg);
       bind("data-dl-appimage", appimage);
       bind("data-dl-deb", deb);
       bind("data-dl-rpm", rpm);
@@ -304,6 +306,10 @@
       if (zip) {
         const zmeta = document.getElementById("zip-meta");
         if (zmeta && zip.size) zmeta.textContent = `${zip.name} (${mb(zip.size)})`;
+      }
+      if (macDmg) {
+        const mmeta = document.getElementById("macos-meta");
+        if (mmeta && macDmg.size) mmeta.textContent = `macOS: ${macDmg.name} (${mb(macDmg.size)}) · Apple Silicon (.app + libmpv)`;
       }
       if (appimage) {
         const lmeta = document.getElementById("linux-meta");

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TiyaTube — Native YouTube &amp; Local Media Desktop App for Windows</title>
-<meta name="description" content="TiyaTube is a fast, open-source Windows 10/11 YouTube and local media client written in Rust + GPUI by Rituraj. Zero ads, SponsorBlock, DeArrow, Return YouTube Dislike, Local Library, 50 shortcuts &amp; multi-window playback.">
+<title>TiyaTube — Native YouTube &amp; Local Media Desktop App for Windows, macOS &amp; Linux</title>
+<meta name="description" content="TiyaTube is a fast, open-source YouTube and local media client for Windows (x64 &amp; ARM64), macOS (Apple Silicon), and Linux written in Rust + GPUI by Rituraj. Zero ads, SponsorBlock, DeArrow, Return YouTube Dislike, Local Library, 50 shortcuts &amp; multi-window playback.">
 <link rel="canonical" href="https://tiyatube.itsmadhav.in/">
 <meta name="author" content="Rituraj">
 <meta name="theme-color" content="#050508">
@@ -71,21 +71,21 @@
     <div class="hero__inner">
       <div class="hero__pill">
         <span class="hero__dot" aria-hidden="true"></span>
-        <span id="latest-tag">v1.0.2 · Windows (x64 / ARM64) &amp; Linux</span>
+        <span id="latest-tag">v1.0.2 · Windows, macOS &amp; Linux</span>
       </div>
 
       <h1 class="hero__title" id="hero-title">Watch YouTube &amp; local media, <em>natively.</em></h1>
 
       <p class="hero__sub">
-        A GPU-accelerated Windows desktop client written in Rust + GPUI with isolated <code>libmpv</code> playback. Zero ads, SponsorBlock, DeArrow, Return YouTube Dislike, Local Media Library, 50 customizable shortcuts, and multi-window sessions.
+        A GPU-accelerated desktop client for Windows (x64 &amp; ARM64), macOS (Apple Silicon), and Linux written in Rust + GPUI with isolated <code>libmpv</code> playback. Zero ads, SponsorBlock, DeArrow, Return YouTube Dislike, Local Media Library, 50 customizable shortcuts, and multi-window sessions.
       </p>
 
       <div class="hero__cta">
         <a class="btn btn--lg btn--primary" data-dl-setup href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Setup.exe">
           Download Windows Installer
         </a>
-        <a class="btn btn--lg btn--ghost" data-dl-zip href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-Windows-x64.zip">
-          Portable ZIP
+        <a class="btn btn--lg btn--ghost" data-dl-macos-dmg href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-macos-arm64.dmg">
+          macOS (.dmg)
         </a>
         <a class="btn btn--lg btn--ghost" data-dl-appimage href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-x86_64.AppImage">
           Linux AppImage
@@ -237,7 +237,10 @@
 
       <article class="card">
         <div class="card__icon" aria-hidden="true">🪟</div>
-        <h3>Windows Native Polish</h3>
+        <h3>Cross-Platform Native Builds</h3>
+        <p>Ships natively for Windows x64 &amp; ARM64, macOS Apple Silicon (<code>.dmg</code>), and Linux (<code>AppImage</code>, <code>.deb</code>, <code>.rpm</code>, <code>.tar.gz</code>) with multi-DPI window placement persistence, echo-safe history sync, and IPv4/IPv6 bot-check retry.</p>
+        <div class="card__tags"><span class="tag">Win x64/ARM64</span><span class="tag">macOS</span><span class="tag">Linux</span></div>
+      </article>
         <p>System tray minimization, Windows SMTC media controls, floating Picture-in-Picture, multi-tab browsing, <code>tiyatube://</code> links, and per-user install.</p>
         <div class="card__tags"><span class="tag">Tray</span><span class="tag">SMTC</span><span class="tag">PiP</span></div>
       </article>
@@ -377,8 +380,8 @@
     <div class="dl-box">
       <div>
         <div class="eyebrow">Download</div>
-        <h2 id="download-title">Get TiyaTube for Windows &amp; Linux</h2>
-        <p>Per-user Windows installation into <code>%LOCALAPPDATA%\Programs\TiyaTube</code> with zero UAC prompts, portable ZIPs, and self-contained Linux packages. Future releases update automatically from <strong>Settings → About</strong>.</p>
+        <h2 id="download-title">Get TiyaTube for Windows, macOS &amp; Linux</h2>
+        <p>Per-user Windows installation into <code>%LOCALAPPDATA%\Programs\TiyaTube</code> with zero UAC prompts, portable ZIPs, Apple Silicon macOS <code>.dmg</code>, and self-contained Linux packages. Future releases update automatically from <strong>Settings → About</strong>.</p>
 
         <div class="dl-group">
           <div class="dl-group__label">Windows x64</div>
@@ -405,6 +408,15 @@
         </div>
 
         <div class="dl-group">
+          <div class="dl-group__label">macOS (Apple Silicon)</div>
+          <div class="dl-actions">
+            <a class="btn btn--sm btn--ghost" data-dl-macos-dmg href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-macos-arm64.dmg">
+              TiyaTube-1.0.2-macos-arm64.dmg
+            </a>
+          </div>
+        </div>
+
+        <div class="dl-group">
           <div class="dl-group__label">Linux x86_64</div>
           <div class="dl-actions">
             <a class="btn btn--sm btn--ghost" data-dl-appimage href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/TiyaTube-1.0.2-x86_64.AppImage">
@@ -425,6 +437,7 @@
         <div class="dl-meta">
           <div id="setup-meta">TiyaTube-Setup.exe · Windows 10/11 x64</div>
           <div id="zip-meta">TiyaTube-Windows-x64.zip · Includes libmpv-2.dll &amp; tiyatube.portable</div>
+          <div id="macos-meta">macOS: TiyaTube-1.0.2-macos-arm64.dmg · Apple Silicon (.app + libmpv)</div>
           <div id="linux-meta">Linux: AppImage includes bundled libmpv</div>
           <div style="margin-top:6px;">
             <a id="sums-link" href="https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.2/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a> ·
