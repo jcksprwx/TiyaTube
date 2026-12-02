@@ -4,6 +4,27 @@
   const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
   const REPO_API = `https://api.github.com/repos/${REPO}`;
 
+  // 0. Page loading animation
+  const loader = document.getElementById("page-loader");
+  const finishLoad = () => {
+    document.body.classList.add("is-loaded");
+    if (!loader || loader.classList.contains("is-done")) return;
+    loader.classList.add("is-done");
+    setTimeout(() => loader.remove(), 500);
+  };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    finishLoad();
+  } else {
+    const start = performance.now();
+    const onReady = () => {
+      const wait = Math.max(0, 360 - (performance.now() - start));
+      setTimeout(finishLoad, wait);
+    };
+    if (document.readyState === "complete") onReady();
+    else window.addEventListener("load", onReady, { once: true });
+    setTimeout(finishLoad, 1600);
+  }
+
   // 1. Floating frosted nav on scroll
   const nav = document.getElementById("nav");
   if (nav) {
