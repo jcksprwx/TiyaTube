@@ -220,6 +220,11 @@ pub fn go_back_keep_playing(window: &mut Window, cx: &mut App) {
     exit_fullscreen(window, cx);
     if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
         app.update(cx, |a, cx| {
+            // skip earlier watch pages (videos picked from "Up next"): going back to one
+            // would load that video instead of keeping this one in the mini player (#321)
+            while matches!(a.history.last(), Some((Route::Watch { .. } | Route::Shorts(_), _))) {
+                a.history.pop();
+            }
             if a.history.is_empty() {
                 a.go(Route::Home, window, cx);
             } else {
@@ -732,8 +737,12 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::display::mark_drawn();
+        let rem = ui_rem_size();
+        if (f32::from(window.rem_size()) - f32::from(rem)).abs() > 0.01 {
+            window.set_rem_size(rem);
+        }
         let a = self.app.read(cx);
         let music = super::music::state(cx);
         // music mode's "Now playing" shows the cover art unless the video is asked
@@ -940,6 +949,13 @@ impl AppView {
         subs.push(window.observe_window_visibility({
             let paused_by_us = std::rc::Rc::new(std::cell::RefCell::new(Vec::<WeakEntity<Player>>::new()));
             move |vis, window, cx| {
+                // minimized or in the tray, nobody sees the video: stop decoding it (audio
+                // and a picture-in-picture window go on). Only when Windows says minimized:
+                // elsewhere "not visible" can also mean covered by another window.
+                let hidden = cfg!(windows) && !vis.is_visible() && window_minimized(window);
+                for player in tab_players(cx) {
+                    player.update(cx, |p, cx| p.set_window_hidden(hidden, cx));
+                }
                 if !vis.is_visible() {
                     if store::settings_snapshot().background_play || !window_minimized(window) {
                         return;
@@ -4091,10 +4107,6 @@ impl Render for AppView {
             }
         }
         let p = pal(cx);
-        let scale = store::settings_snapshot().ui_scale.clamp(0.75, 1.5);
-        if (f32::from(window.rem_size()) - 16.0 * scale).abs() > 0.01 {
-            window.set_rem_size(px(16.0 * scale));
-        }
         let is_watch = matches!(self.route, Route::Watch { .. });
         let is_shorts = matches!(self.route, Route::Shorts(_));
         // only on a change: writing a global notifies its observers, this view among them
