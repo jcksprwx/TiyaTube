@@ -1,6 +1,6 @@
 [package]
 name = "tiyatube"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 authors = ["Rituraj"]
 description = "TiyaTube — a premium native YouTube & local media desktop client in Rust + GPUI by Rituraj"

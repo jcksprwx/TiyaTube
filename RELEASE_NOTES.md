@@ -1,10 +1,33 @@
-# TiyaTube v1.0.1 — Windows Release Notes
+# TiyaTube v1.0.2 — Release Notes
 
-TiyaTube is a native Windows 10/11 x64 desktop media and YouTube client authored by **Rituraj** ([github.com/jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), written in Rust with GPU-accelerated GPUI rendering, SQLite persistence, and isolated `libmpv` playback. Built upon Stream Tube Desktop by Avaneesh Inamdar under the MIT License.
+TiyaTube is a native desktop media and YouTube client for **Windows (x64 & ARM64)** and **Linux (x86_64)** authored by **Rituraj** ([github.com/jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), written in Rust with GPU-accelerated GPUI rendering, SQLite persistence, and isolated `libmpv` playback. Built upon Stream Tube Desktop by Avaneesh Inamdar under the MIT License.
 
 ---
 
-## What's New in v1.0.1
+## What's New in v1.0.2
+
+### Platforms & Automated Releases
+- **Windows x64** (`TiyaTube-Setup.exe`, `TiyaTube-Windows-x64.zip`)
+- **Windows ARM64** (`TiyaTube-Setup-arm64.exe`, `TiyaTube-Windows-arm64.zip`) — native `aarch64-pc-windows-msvc` build with bundled ARM64 `libmpv-2.dll` and `vulkan-1.dll`
+- **Linux x86_64** (`TiyaTube-1.0.2-linux-x86_64.tar.gz`, `.deb`, `.rpm`, `.AppImage`)
+
+### Fixes & Improvements
+- **Playback & Network Reliability**:
+  - Retry bot-checked videos over the alternate IP family (`IPv4` / `IPv6`).
+  - Keep `302 Found` CDN fallback in the local stream proxy with a 10s idle read timeout and 200ms retries.
+  - Fix autoplay, SponsorBlock mute handling, mini player behavior, and lower playback CPU/GPU load.
+- **Watch History & Sync**:
+  - Send watch-history pings to `www` using the live client version.
+  - Ignore delayed local watchtime echoes when syncing remote history so paused playback does not rewind.
+- **UI & Window Management**:
+  - Fix clipped right-to-left (RTL) video titles on Linux (`gpui-pre-wgpu`).
+  - Keep window `rem_size` synced with `ui_scale` across cached frames.
+  - Hide the mini player automatically when playback finishes (EOF).
+  - Restore window position, size, and target display accurately across restarts (including multi-DPI monitors).
+
+---
+
+## Previous Release (v1.0.1)
 
 - Added **TiyaMusic** project link ([github.com/jcksprwx/TiyaMusic](https://github.com/jcksprwx/TiyaMusic)) in **Settings → About**
 - Version bump to `1.0.1` for over-the-air GitHub Auto-Update verification (`v1.0.0` → `v1.0.1`)
