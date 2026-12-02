@@ -1,38 +1,31 @@
 <p align="center">
-  <img src="assets/logo.png" alt="TiyaTube" width="120">
-</p>
-
-<h1 align="center">TiyaTube</h1>
-
-<p align="center">
-  A native Windows YouTube &amp; local media client written in Rust + GPUI by <strong>Rituraj</strong>.<br>
-  No browser, no ads, no tracking — SponsorBlock, DeArrow, Return YouTube Dislike, Local Media Library, Multi-Window Player &amp; Theme Studio built in.
+  A native YouTube &amp; local media client for <strong>Windows, macOS &amp; Linux</strong> written in Rust + GPUI by <strong>Rituraj</strong>.<br>
+  No browser, no ads, no tracking — SponsorBlock, DeArrow, Return YouTube Dislike, Local Media Library, Multi-Window Player &amp; Theme Studio built in.<br>
+  <a href="https://tiyatube.pages.dev/">Website</a> · <a href="https://github.com/jcksprwx/TiyaTube/releases">Releases</a> · <a href="RELEASE_NOTES.md">Release Notes</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6" alt="Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6" alt="Windows, macOS, Linux">
   <img src="https://img.shields.io/github/v/release/jcksprwx/TiyaTube?include_prereleases&sort=semver&label=release" alt="Latest release">
   <a href="https://github.com/jcksprwx/TiyaTube/releases"><img src="https://img.shields.io/github/downloads/jcksprwx/TiyaTube/total?label=downloads&color=FF0033&cacheSeconds=3600" alt="Total downloads"></a>
   <img src="https://img.shields.io/badge/built%20with-Rust-B7410E" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
-## Latest Update — [TiyaTube v1.0.1](https://github.com/jcksprwx/TiyaTube/releases/tag/v1.0.1)
+## Latest Update — [TiyaTube v1.0.3](https://github.com/jcksprwx/TiyaTube/releases/tag/v1.0.3)
 
-- **Windows Installer**: [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Setup.exe) (per-user Inno Setup 6 installer, preserves `%APPDATA%\TiyaTube` on uninstall, registers `tiyatube://`)
-- **Portable Bundle**: [`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Windows-x64.zip) (extract and run `tiyatube.exe` with `libmpv-2.dll` beside it)
-- **Checksums & Release Notes**: [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/SHA256SUMS.txt) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md)
+- **Windows x64**: [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Setup.exe) (per-user Inno Setup 6 installer, registers `tiyatube://`) · [`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Windows-x64.zip) (portable)
+- **Windows ARM64**: [`TiyaTube-Setup-arm64.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Setup-arm64.exe) · [`TiyaTube-Windows-arm64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Windows-arm64.zip) (portable)
+- **macOS (Apple Silicon)**: [`TiyaTube-1.0.3-macos-arm64.dmg`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-macos-arm64.dmg) (`TiyaTube.app` with bundled `libmpv.2.dylib`)
+- **Linux x86_64**: [`TiyaTube-1.0.3-x86_64.AppImage`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-x86_64.AppImage) · [`.deb`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/tiyatube_1.0.3_amd64.deb) · [`.rpm`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/tiyatube-1.0.3.x86_64.rpm) · [`.tar.gz`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-linux-x86_64.tar.gz)
+- **Checksums & Release Notes**: [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/SHA256SUMS.txt) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md) · **Website**: [tiyatube.pages.dev](https://tiyatube.pages.dev/)
 - **Companion Project**: [TiyaMusic](https://github.com/jcksprwx/TiyaMusic) (also linked in *Settings → About*)
 
-**What's new in v1.0.1:**
-- Added direct link to **TiyaMusic** (`https://github.com/jcksprwx/TiyaMusic`) in *Settings → About*
-- Version upgrade (`v1.0.0` → `v1.0.1`) supporting one-click in-app auto-update via GitHub Releases API
-- Full TiyaTube rebrand (`tiyatube.exe`, `com.tiyatube.desktop`, `tiyatube://`, `%APPDATA%\TiyaTube`) with non-destructive `%APPDATA%\StreamTube` copy migration
-- **Local Media Library** with recursive folder scan, SQLite persistence, cached thumbnails, sidecar subtitles, playlists, favourites, and resume playback
-- **Advanced Keyboard Shortcut Manager** (50 actions across General, Player, Local Library & Multi-Window, 3 profiles, conflict detection, JSON import/export)
-- **Multiple Independent Native Player Windows** (default max 3, configurable 1–6) with isolated `libmpv` instances, queues, always-on-top pins, and resource monitor
-- **Theme Studio** (4 modes, 6 presets, 9 customizable tokens, density/sidebar/radii controls, JSON import/export) + expanded 12-item sidebar
-- **GitHub Auto-Updater** connected to `https://api.github.com/repos/jcksprwx/TiyaTube/releases/latest` (with pre-release fallback) and SHA-256 verification
+**What's new in v1.0.2 – v1.0.3:**
+- **Updated Windows App & Shortcut Icons**: Regenerated all 7 accent `.png` and `.ico` variants (`assets/accent/`, including resource `101`) from the new TiyaTube logo so titlebars, taskbars, and Start Menu/Desktop shortcuts match.
+- **Cross-Platform Auto-Builds & Updater**: Automated GitHub Actions releases for **Windows x64**, **Windows ARM64**, **macOS ARM64 (`.dmg`)**, and **Linux x86_64**, with architecture-aware Windows updater matching (`x64` vs `arm64`).
+- **Playback & Network Reliability**: Retries bot-checked videos over the alternate IP family (`IPv4`/`IPv6`), keeps `302` CDN fallback with 10s idle read timeout, and fixes autoplay, SponsorBlock mute, and playback CPU/GPU load.
+- **Watch History & UI Polish**: Echo-safe remote history sync, live client version watch-history pings, Linux RTL title fix (`gpui-pre-wgpu`), `ui_scale` `rem_size` sync, mini player EOF hiding, and multi-DPI window placement restoration.
 
 ## Why
 
@@ -151,13 +144,13 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 
 ## Install
 
-Get the latest build (`v1.0.1`) from the [Releases page](https://github.com/jcksprwx/TiyaTube/releases):
+Get the latest build (`v1.0.3`) from the [Releases page](https://github.com/jcksprwx/TiyaTube/releases) or [tiyatube.pages.dev](https://tiyatube.pages.dev/):
 
-**Windows 10/11 (64-bit)**: run [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Setup.exe). It installs for
+**Windows 10/11 (x64 & ARM64)**: run [`TiyaTube-Setup.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Setup.exe) (x64) or [`TiyaTube-Setup-arm64.exe`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Setup-arm64.exe) (ARM64). It installs for
 your user only, so no administrator prompt, and the app updates itself when a new
 release comes out (*Settings → About*).
 To run it without installing, choose *Extract All* on
-[`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/TiyaTube-Windows-x64.zip), then open `tiyatube.exe` in the extracted
+[`TiyaTube-Windows-x64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Windows-x64.zip) (or [`TiyaTube-Windows-arm64.zip`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-Windows-arm64.zip)), then open `tiyatube.exe` in the extracted
 folder with `libmpv-2.dll` beside it. It doesn't need the Visual C++ runtime.
 After you extract a build with portable update support, use *Settings → About*
 for future updates. TiyaTube replaces the app files in that folder and
@@ -166,24 +159,26 @@ Older PCs whose graphics driver has no Vulkan support (for example Intel HD 4000
 work too: the app carries its own Vulkan loader for libmpv and uses it only when
 Windows doesn't have one.
 
+**macOS (Apple Silicon)**: open [`TiyaTube-1.0.3-macos-arm64.dmg`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/TiyaTube-1.0.3-macos-arm64.dmg) and drag `TiyaTube.app` to Applications. `libmpv.2.dylib` and its dependencies are bundled inside `TiyaTube.app/Contents/Frameworks`.
+
 **Debian, Ubuntu, Mint**: install the `.deb`. This also installs libmpv:
 
 ```sh
-sudo apt install ./tiyatube_1.0.0_amd64.deb
+sudo apt install ./tiyatube_1.0.3_amd64.deb
 ```
 
 **Fedora, openSUSE**: install the `.rpm`:
 
 ```sh
-sudo dnf install ./tiyatube-1.0.0.x86_64.rpm
+sudo dnf install ./tiyatube-1.0.3.x86_64.rpm
 ```
 
 **Any Linux (x86_64), nothing to install**: download the AppImage, make it executable
 and run it. libmpv is inside, so video plays without installing anything else:
 
 ```sh
-chmod +x TiyaTube-1.0.0-x86_64.AppImage
-./TiyaTube-1.0.0-x86_64.AppImage
+chmod +x TiyaTube-1.0.3-x86_64.AppImage
+./TiyaTube-1.0.3-x86_64.AppImage
 ```
 
 **Other Linux (x86_64), installed for your user**: unpack `TiyaTube-<version>-linux-x86_64.tar.gz` and run
@@ -202,7 +197,7 @@ You can also install them with your package manager instead.
 
 ### Verifying a download
 
-Each release provides SHA-256 checksums in [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.1/SHA256SUMS.txt) alongside GitHub asset SHA-256 digests. On Windows:
+Each release provides SHA-256 checksums in [`SHA256SUMS.txt`](https://github.com/jcksprwx/TiyaTube/releases/download/v1.0.3/SHA256SUMS.txt) alongside GitHub asset SHA-256 digests. On Windows:
 
 ```powershell
 Get-FileHash TiyaTube-Setup.exe -Algorithm SHA256
@@ -242,11 +237,11 @@ else, copy `libmpv-2.dll` next to it.
 To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run:
 
 ```powershell
-ISCC.exe /DAppVersion=1.0.1 installer\tiyatube.iss
+ISCC.exe /DAppVersion=1.0.3 installer\tiyatube.iss
 ```
 
 It lands in `dist\`. On Linux, install the packages listed in
-[`.github/workflows/linux.yml`](.github/workflows/linux.yml) and run `cargo build --release`.
+[`.github/workflows/linux.yml`](.github/workflows/linux.yml) and run `cargo build --release`. On macOS, see [`.github/workflows/macos.yml`](.github/workflows/macos.yml).
 
 ## Where things are stored
 
