@@ -1,17 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="bg-ring" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff2433"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="body-grad" x1="20" y1="12" x2="42" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a875ff"/>
+      <stop offset="55%" stop-color="#7a3cf5"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="wing-grad" x1="18" y1="26" x2="38" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff2433"/>
+      <stop offset="55%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="tail-grad" x1="10" y1="52" x2="30" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#7a3cf5"/>
+    </linearGradient>
+    <linearGradient id="beak-grad" x1="45" y1="15" x2="54" y2="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="chest-grad" x1="36" y1="26" x2="43" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff3b63"/>
+      <stop offset="100%" stop-color="#ffb347"/>
+    </linearGradient>
+    <linearGradient id="video-grad" x1="36" y1="39" x2="60" y2="57" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FF0033"/>
-      <stop offset="52%" stop-color="#E11D48"/>
+      <stop offset="55%" stop-color="#E11D48"/>
       <stop offset="100%" stop-color="#7A3CF5"/>
     </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.0"/>
-    </linearGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)"/>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#shine)"/>
-  <rect x="16" y="15" width="32" height="4.5" rx="2.25" fill="#FFFFFF" fill-opacity="0.95"/>
-  <path d="M24 23.5 L45 35.5 L24 47.5 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Obsidian Badge -->
+  <rect x="3" y="3" width="58" height="58" rx="17" fill="#0c0c14" stroke="url(#bg-ring)" stroke-width="2.4"/>
+
+  <!-- Tiya Bird (shifted slightly up-left to give the video badge room) -->
+  <g transform="translate(-2.5, -2)">
+    <!-- Tail Feathers -->
+    <path d="M27 39 L10 51 L22 46 L14 54 L29 44 Z" fill="url(#tail-grad)"/>
+
+    <!-- Legs / Feet -->
+    <path d="M32 45 L33 52 M37 44 L38 51" stroke="#a875ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30 52.5 H36 M36 51.5 H42" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Body & Head Silhouette -->
+    <path d="M38 12 C44 12 47 16 46 21 C45 24 42 26 42 30 C42 38 36 45 29 46 C24 46 21 43 22 38 C24 31 30 25 33 19 C34 15 35 12 38 12 Z" fill="url(#body-grad)"/>
+
+    <!-- Crown Accent -->
+    <path d="M36 12.6 C40 11.4 44.5 12.6 46.2 15.5 C43.2 14.5 39.2 14.6 36 15.5 Z" fill="#ffb347"/>
+
+    <!-- Cheek / Chest Highlight -->
+    <path d="M39 26 C42 28 42.5 35 38 40 C35.5 38 35.5 31 39 26 Z" fill="url(#chest-grad)" opacity="0.9"/>
+
+    <!-- Layered Wing -->
+    <path d="M35 24 C28 26 21 33 17 42 C24 41 31 37 36 30 Z" fill="url(#wing-grad)"/>
+    <path d="M31 28 C26 30 22 34 19 38 C24 37.5 28 34.5 32 30.5 Z" fill="#ff3b63" opacity="0.85"/>
+
+    <!-- Eye Patch & Eye -->
+    <path d="M40.5 16.2 C43.5 15.5 46 16.5 46.8 18.5 C44.5 19.2 42 19 40.5 16.2 Z" fill="#ff2433"/>
+    <circle cx="42.4" cy="18.2" r="2.2" fill="#f6f6fc"/>
+    <circle cx="42.6" cy="18.2" r="1.2" fill="#050508"/>
+    <circle cx="43" cy="17.7" r="0.45" fill="#ffffff"/>
+
+    <!-- Curved Beak -->
+    <path d="M46.2 17.5 C50.8 17.5 53.2 21.2 51.2 25.5 C49.8 23.6 48 22.8 45.8 22.8 Z" fill="url(#beak-grad)"/>
+    <path d="M45.8 22.8 C47.5 22.8 49 23.6 49.5 24.8 C47.5 24.8 46.2 24.2 45.8 22.8 Z" fill="#1e293b"/>
+  </g>
+
+  <!-- Video Play Badge (bottom-right) -->
+  <rect x="35" y="38.5" width="22" height="16" rx="5" fill="url(#video-grad)" stroke="#0c0c14" stroke-width="2.2"/>
+  <path d="M43.4 43 L50.2 46.5 L43.4 50 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round"/>
 </svg>
