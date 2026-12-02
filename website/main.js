@@ -33,7 +33,88 @@
     window.addEventListener("scroll", onScroll, { passive: true });
   }
 
-  // 2. Ambient crimson-violet hero gradient canvas
+  // 2. Full-page crimson-violet drifting lightwaves & particles canvas
+  const bgCanvas = document.getElementById("bg-canvas");
+  if (bgCanvas && bgCanvas.getContext) {
+    const bctx = bgCanvas.getContext("2d");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let bw = 0, bh = 0, bt = 0;
+    const count = 38;
+    const dots = Array.from({ length: count }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.2 + (i % 4) * 0.65,
+      vx: (Math.random() - 0.5) * 0.00035,
+      vy: -0.00018 - Math.random() * 0.00035,
+      hue: i % 2 === 0 ? "255, 0, 51" : "138, 80, 255",
+      a: 0.25 + (i % 5) * 0.1,
+    }));
+    const resizeBg = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      bw = bgCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+      bh = bgCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+    };
+    const drawBg = (step) => {
+      if (!bw || !bh) return;
+      bctx.clearRect(0, 0, bw, bh);
+
+      // Soft sweeping crimson & violet cinema light ribbons
+      const rx = bw * (0.22 + Math.sin(bt * 0.35) * 0.14);
+      const ry = bh * (0.28 + Math.cos(bt * 0.27) * 0.14);
+      const rg = bctx.createRadialGradient(rx, ry, 0, rx, ry, Math.max(bw, bh) * 0.42);
+      rg.addColorStop(0, "rgba(255, 0, 51, 0.16)");
+      rg.addColorStop(0.5, "rgba(255, 0, 51, 0.04)");
+      rg.addColorStop(1, "rgba(5, 5, 8, 0)");
+      bctx.fillStyle = rg;
+      bctx.fillRect(0, 0, bw, bh);
+
+      const vx = bw * (0.78 + Math.cos(bt * 0.3) * 0.14);
+      const vy = bh * (0.68 + Math.sin(bt * 0.24) * 0.14);
+      const vg = bctx.createRadialGradient(vx, vy, 0, vx, vy, Math.max(bw, bh) * 0.44);
+      vg.addColorStop(0, "rgba(122, 60, 245, 0.18)");
+      vg.addColorStop(0.5, "rgba(122, 60, 245, 0.05)");
+      vg.addColorStop(1, "rgba(5, 5, 8, 0)");
+      bctx.fillStyle = vg;
+      bctx.fillRect(0, 0, bw, bh);
+
+      // Drifting glowing particles
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        if (step) {
+          d.x += d.vx;
+          d.y += d.vy;
+          if (d.y < -0.02) { d.y = 1.02; d.x = Math.random(); }
+          if (d.x < -0.02) d.x = 1.02;
+          if (d.x > 1.02) d.x = -0.02;
+        }
+        const px = d.x * bw;
+        const py = d.y * bh;
+        bctx.beginPath();
+        bctx.arc(px, py, d.r * dpr, 0, Math.PI * 2);
+        bctx.fillStyle = `rgba(${d.hue}, ${d.a})`;
+        bctx.fill();
+      }
+    };
+    resizeBg();
+    drawBg(false);
+    window.addEventListener("resize", () => { resizeBg(); drawBg(false); }, { passive: true });
+    if (!reduced) {
+      let braf = 0;
+      const tickBg = () => {
+        bt += 0.014;
+        drawBg(true);
+        braf = requestAnimationFrame(tickBg);
+      };
+      braf = requestAnimationFrame(tickBg);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) cancelAnimationFrame(braf);
+        else braf = requestAnimationFrame(tickBg);
+      });
+    }
+  }
+
+  // 2b. Ambient crimson-violet hero gradient canvas
   const canvas = document.querySelector(".hero__bg");
   if (canvas && canvas.getContext) {
     const ctx = canvas.getContext("2d");
