@@ -95,9 +95,19 @@ fn pick_asset(assets: &[Value]) -> Option<Asset> {
                 is_setup && !n.contains("arm64")
             }
         } else if cfg!(target_os = "macos") {
-            n.contains("macos") && n.ends_with(".dmg")
+            let is_dmg = n.contains("macos") && n.ends_with(".dmg");
+            if cfg!(target_arch = "aarch64") {
+                is_dmg && (n.contains("arm64") || n.contains("aarch64"))
+            } else {
+                is_dmg && n.contains("x86_64")
+            }
         } else {
-            n.contains("linux") && (n.ends_with(".tar.gz") || n.ends_with(".appimage"))
+            let is_linux = n.contains("linux") && (n.ends_with(".tar.gz") || n.ends_with(".appimage"));
+            if cfg!(target_arch = "aarch64") {
+                is_linux && n.contains("aarch64")
+            } else {
+                is_linux && n.contains("x86_64")
+            }
         }
     };
     assets.iter().find_map(|a| {
@@ -396,8 +406,12 @@ mod tests {
             "Setup-arm64.exe"
         } else if cfg!(windows) {
             "Setup.exe"
-        } else if cfg!(target_os = "macos") {
+        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             "macos-arm64.dmg"
+        } else if cfg!(target_os = "macos") {
+            "macos-x86_64.dmg"
+        } else if cfg!(target_arch = "aarch64") {
+            "linux-aarch64.tar.gz"
         } else {
             "linux-x86_64.tar.gz"
         };

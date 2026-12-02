@@ -14,7 +14,17 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            runner: macos-latest
+            dmg_arch: arm64
+          - arch: x86_64
+            runner: macos-15-intel
+            dmg_arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +32,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: macos-arm64
+          key: macos-${{ matrix.arch }}
 
       - name: Install dependencies
         run: brew install mpv dylibbundler
@@ -112,13 +122,13 @@ jobs:
           codesign --force --deep --sign - "$app"
 
           ln -s /Applications dist/dmg/Applications
-          dmg="dist/TiyaTube-${version}-macos-arm64.dmg"
+          dmg="dist/TiyaTube-${version}-macos-${{ matrix.dmg_arch }}.dmg"
           hdiutil create -volname "TiyaTube ${version}" -srcfolder dist/dmg -ov -format UDZO "$dmg"
           ls -lh "$dmg"
           echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-arm64
+          name: macos-${{ matrix.arch }}
           path: ${{ steps.pkg.outputs.dmg }}
           if-no-files-found: error

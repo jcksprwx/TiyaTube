@@ -16,8 +16,18 @@ permissions:
 
 jobs:
   linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            deb_arch: amd64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            deb_arch: arm64
+            runner: ubuntu-22.04-arm
     # the oldest supported Ubuntu keeps the binary compatible with older glibc
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +42,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-${{ matrix.arch }}
 
       - name: Build
         run: cargo build --release --locked
@@ -40,7 +52,7 @@ jobs:
         id: pkg
         run: |
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          name="TiyaTube-${version}-linux-x86_64"
+          name="TiyaTube-${version}-linux-${{ matrix.arch }}"
           mkdir -p "dist/$name"
           cp target/release/tiyatube "dist/$name/"
           strip "dist/$name/tiyatube"
@@ -77,7 +89,7 @@ jobs:
           rm -rf debian
 
           common=(
-            -s dir -C "$root" -n tiyatube -v "$pkgver" -a x86_64
+            -s dir -C "$root" -n tiyatube -v "$pkgver" -a ${{ matrix.arch }}
             --license MIT --url "https://github.com/jcksprwx/TiyaTube"
             --maintainer "Rituraj <https://github.com/jcksprwx/TiyaTube>"
             --description "TiyaTube - a fast native YouTube client with SponsorBlock, DeArrow and Return YouTube Dislike"
@@ -97,8 +109,8 @@ jobs:
           # GitHub turns "~" in asset names into "."; the file names use the plain
           # version, the package metadata keeps "~" so upgrades sort correctly
           # (a plain release already has the right .deb name; mv refuses same-file moves)
-          for f in dist/*.deb; do [ "$f" = "dist/tiyatube_${version}_amd64.deb" ] || mv "$f" "dist/tiyatube_${version}_amd64.deb"; done
-          for f in dist/*.rpm; do [ "$f" = "dist/tiyatube-${version}.x86_64.rpm" ] || mv "$f" "dist/tiyatube-${version}.x86_64.rpm"; done
+          for f in dist/*.deb; do [ "$f" = "dist/tiyatube_${version}_${{ matrix.deb_arch }}.deb" ] || mv "$f" "dist/tiyatube_${version}_${{ matrix.deb_arch }}.deb"; done
+          for f in dist/*.rpm; do [ "$f" = "dist/tiyatube-${version}.${{ matrix.arch }}.rpm" ] || mv "$f" "dist/tiyatube-${version}.${{ matrix.arch }}.rpm"; done
           ls -l dist
           deb=$(ls dist/*.deb); rpm=$(ls dist/*.rpm)
           dpkg-deb --info "$deb"
@@ -199,8 +211,8 @@ jobs:
           # plays video on any distribution without installing anything
           sudo apt-get install -y --no-install-recommends file desktop-file-utils appstream
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          out="dist/TiyaTube-${version}-x86_64.AppImage"
-          wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          out="dist/TiyaTube-${version}-${{ matrix.arch }}.AppImage"
+          wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${{ matrix.arch }}.AppImage
           chmod +x linuxdeploy
 
           app=AppDir
@@ -220,7 +232,7 @@ jobs:
           mpv=/usr/local/lib/libmpv.so.2
           echo "bundling $mpv"
           # no FUSE on the runner: let the tool unpack itself
-          export APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 LDAI_OUTPUT="$out"
+          export APPIMAGE_EXTRACT_AND_RUN=1 ARCH=${{ matrix.arch }} LDAI_OUTPUT="$out"
           ./linuxdeploy --appdir "$app" --library "$mpv" --output appimage
 
           # libmpv and its libraries are inside, and nothing it needs is missing
@@ -240,7 +252,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-x86_64
+          name: linux-${{ matrix.arch }}
           path: |
             ${{ steps.pkg.outputs.file }}
             ${{ steps.native.outputs.deb }}
