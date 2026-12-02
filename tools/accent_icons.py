@@ -49,38 +49,26 @@ def point_in_tri(x: float, y: float, p0, p1, p2) -> bool:
 
 
 def render(accent: int, size: int = 256) -> Image.Image:
-    c0, c1, c2 = map(rgb, stops(accent))
-    scale = size / 64.0
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    px = img.load()
-    r_outer = 16.0
-    for py in range(size):
-        y = (py + 0.5) / scale
-        for pxx in range(size):
-            x = (pxx + 0.5) / scale
-            # rounded rect 2..62 with radius 16
-            dx = max(18.0 - x, 0.0, x - 46.0)
-            dy = max(18.0 - y, 0.0, y - 46.0)
-            dist = math.hypot(dx, dy) - r_outer
-            if dist > 0.6:
+    base = Image.open(ROOT / "assets" / "logo.png").convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+    if accent == BRAND:
+        return base
+    # Hue-shift saturated/coloured pixels toward the target accent while keeping white/neutral pixels intact.
+    tr, tg, tb = rgb(accent)
+    th, _, _ = colorsys.rgb_to_hsv(tr / 255, tg / 255, tb / 255)
+    bh, _, _ = colorsys.rgb_to_hsv(1.0, 0.0, 0.2)  # #FF0033 base hue
+    dh = th - bh
+    out = base.copy()
+    px = out.load()
+    for y in range(size):
+        for x in range(size):
+            r, g, b, a = px[x, y]
+            if a == 0:
                 continue
-            alpha = max(0, min(255, round((0.6 - dist) / 1.2 * 255)))
-            t = max(0.0, min(1.0, ((x - 2.0) + (y - 2.0)) / 120.0))
-            if t < 0.52:
-                u = t / 0.52
-                r, g, b = lerp(c0[0], c1[0], u), lerp(c0[1], c1[1], u), lerp(c0[2], c1[2], u)
-            else:
-                u = (t - 0.52) / 0.48
-                r, g, b = lerp(c1[0], c2[0], u), lerp(c1[1], c2[1], u), lerp(c1[2], c2[2], u)
-            # crossbar 16..48, y 15..19.5
-            in_bar = 16.0 <= x <= 48.0 and 15.0 <= y <= 19.5
-            # play triangle
-            in_tri = point_in_tri(x, y, (23.0, 22.5), (46.5, 35.5), (23.0, 48.5))
-            if in_bar or in_tri:
-                px[pxx, py] = (255, 255, 255, alpha)
-            else:
-                px[pxx, py] = (r, g, b, alpha)
-    return img
+            h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+            if s > 0.2 and v > 0.15:
+                nr, ng, nb = colorsys.hsv_to_rgb((h + dh) % 1.0, s, v)
+                px[x, y] = (round(nr * 255), round(ng * 255), round(nb * 255), a)
+    return out
 
 
 def write_ico(img: Image.Image, path: Path) -> None:
@@ -106,9 +94,6 @@ def main() -> None:
         name = f"{accent:06x}"
         img.save(OUT / f"{name}.png")
         write_ico(img, OUT / f"{name}.ico")
-        if accent == BRAND:
-            img.save(ROOT / "assets" / "logo.png")
-            write_ico(img, ROOT / "assets" / "tiyatube.ico")
 
 
 if __name__ == "__main__":
