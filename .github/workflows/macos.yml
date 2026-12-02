@@ -98,11 +98,13 @@ jobs:
           EOF
 
           # Bundle libmpv.2.dylib and its Homebrew dependencies into Contents/Frameworks
+          # Stage libmpv.2.dylib outside Frameworks/ because dylibbundler -od recreates -d
           mpv_lib="$(brew --prefix mpv)/lib/libmpv.2.dylib"
-          cp -L "$mpv_lib" "$app/Contents/Frameworks/libmpv.2.dylib"
-          chmod 755 "$app/Contents/Frameworks/libmpv.2.dylib"
-          dylibbundler -od -b -x "$app/Contents/Frameworks/libmpv.2.dylib" \
+          cp -L "$mpv_lib" dist/libmpv.2.dylib
+          chmod 755 dist/libmpv.2.dylib
+          dylibbundler -od -b -x dist/libmpv.2.dylib \
             -d "$app/Contents/Frameworks" -p @executable_path/../Frameworks
+          mv dist/libmpv.2.dylib "$app/Contents/Frameworks/libmpv.2.dylib"
           install_name_tool -id @executable_path/../Frameworks/libmpv.2.dylib \
             "$app/Contents/Frameworks/libmpv.2.dylib"
 
