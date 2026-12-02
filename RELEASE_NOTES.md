@@ -1,6 +1,6 @@
 # TiyaTube v1.0.2 — Release Notes
 
-TiyaTube is a native desktop media and YouTube client for **Windows (x64 & ARM64)** and **Linux (x86_64)** authored by **Rituraj** ([github.com/jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), written in Rust with GPU-accelerated GPUI rendering, SQLite persistence, and isolated `libmpv` playback. Built upon Stream Tube Desktop by Avaneesh Inamdar under the MIT License.
+TiyaTube is a native desktop media and YouTube client for **Windows (x64 & ARM64)**, **macOS (Apple Silicon)**, and **Linux (x86_64)** authored by **Rituraj** ([github.com/jcksprwx/TiyaTube](https://github.com/jcksprwx/TiyaTube)), written in Rust with GPU-accelerated GPUI rendering, SQLite persistence, and isolated `libmpv` playback. Built upon Stream Tube Desktop by Avaneesh Inamdar under the MIT License.
 
 ---
 
@@ -9,6 +9,7 @@ TiyaTube is a native desktop media and YouTube client for **Windows (x64 & ARM64
 ### Platforms & Automated Releases
 - **Windows x64** (`TiyaTube-Setup.exe`, `TiyaTube-Windows-x64.zip`)
 - **Windows ARM64** (`TiyaTube-Setup-arm64.exe`, `TiyaTube-Windows-arm64.zip`) — native `aarch64-pc-windows-msvc` build with bundled ARM64 `libmpv-2.dll` and `vulkan-1.dll`
+- **macOS ARM64 (Apple Silicon)** (`TiyaTube-1.0.2-macos-arm64.dmg`) — `TiyaTube.app` bundle with bundled `libmpv.2.dylib`
 - **Linux x86_64** (`TiyaTube-1.0.2-linux-x86_64.tar.gz`, `.deb`, `.rpm`, `.AppImage`)
 
 ### Fixes & Improvements
@@ -24,6 +25,7 @@ TiyaTube is a native desktop media and YouTube client for **Windows (x64 & ARM64
   - Keep window `rem_size` synced with `ui_scale` across cached frames.
   - Hide the mini player automatically when playback finishes (EOF).
   - Restore window position, size, and target display accurately across restarts (including multi-DPI monitors).
+  - Support macOS `.app` bundled `libmpv.2.dylib`, `process_alive` (`kill -0`), and `.dmg` updater asset matching.
 
 ---
 
