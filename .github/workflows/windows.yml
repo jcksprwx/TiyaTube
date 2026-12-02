@@ -22,10 +22,6 @@ permissions:
   contents: read
 
 env:
-  # libmpv from shinchiro's mpv builds, pinned to one release and checked against
-  # its SHA-256, so a release always ships the same, known libmpv
-  MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-dev-x86_64-20261111-git-bcde6b93cc.7z
-  MPV_SHA256: 273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452
   # libmpv links against vulkan-1.dll, which PCs without a Vulkan GPU driver
   # (e.g. Intel HD 4000) don't have; the app ships the Khronos loader, built
   # here from a pinned tag, and loads it only when Windows has none
@@ -33,37 +29,64 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            cmake_arch: x64
+            mpv_url: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-dev-x86_64-20261111-git-bcde6b93cc.7z
+            mpv_sha256: 273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452
+            inno_arch: x64compatible
+            setup_name: TiyaTube-Setup
+            zip_name: TiyaTube-Windows-x64
+          - arch: arm64
+            runner: windows-11-arm
+            rust_target: aarch64-pc-windows-msvc
+            cmake_arch: ARM64
+            mpv_url: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-dev-aarch64-20261111-git-bcde6b93cc.7z
+            mpv_sha256: a42c1cebf7366a957c7c321a20df414b80d4a55bbc65ded032d78b749c8d6445
+            inno_arch: arm64
+            setup_name: TiyaTube-Setup-arm64
+            zip_name: TiyaTube-Windows-arm64
+
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
 
       # libmpv is loaded at runtime, so building and testing don't need it
       - name: Format Check
         run: cargo fmt --check
 
       - name: Check
-        run: cargo check --locked
+        run: cargo check --locked --target ${{ matrix.rust_target }}
 
       - name: Test
-        run: cargo test --locked
+        run: cargo test --locked --target ${{ matrix.rust_target }}
 
       - name: Release Build
-        run: cargo build --release --locked
+        run: cargo build --release --locked --target ${{ matrix.rust_target }}
 
       - name: Release Tests
-        run: cargo test --release --locked
+        run: cargo test --release --locked --target ${{ matrix.rust_target }}
 
       - name: Get libmpv
         if: inputs.package
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri $env:MPV_URL -OutFile mpv.7z
+          Invoke-WebRequest -Uri "${{ matrix.mpv_url }}" -OutFile mpv.7z
           $hash = (Get-FileHash mpv.7z -Algorithm SHA256).Hash.ToLower()
-          if ($hash -ne $env:MPV_SHA256) { throw "libmpv archive checksum mismatch: $hash" }
+          if ($hash -ne "${{ matrix.mpv_sha256 }}") { throw "libmpv archive checksum mismatch: $hash" }
           New-Item -ItemType Directory -Force third_party/mpv | Out-Null
           7z e -y mpv.7z libmpv-2.dll -othird_party/mpv | Out-Null
           Get-Item third_party/mpv/libmpv-2.dll
@@ -73,7 +96,7 @@ jobs:
         shell: pwsh
         run: |
           git clone --quiet --depth 1 --branch $env:VULKAN_LOADER_TAG https://github.com/KhronosGroup/Vulkan-Loader.git vulkan-loader
-          cmake -S vulkan-loader -B vulkan-loader/build -A x64 -D UPDATE_DEPS=ON -D BUILD_TESTS=OFF -D CMAKE_BUILD_TYPE=Release
+          cmake -S vulkan-loader -B vulkan-loader/build -A ${{ matrix.cmake_arch }} -D UPDATE_DEPS=ON -D BUILD_TESTS=OFF -D CMAKE_BUILD_TYPE=Release
           if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
           cmake --build vulkan-loader/build --config Release --target vulkan
           if ($LASTEXITCODE -ne 0) { throw "Vulkan loader build failed" }
@@ -107,36 +130,35 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          & $iscc /Q "/DAppVersion=$version" installer\tiyatube.iss
+          & $iscc /Q "/DAppVersion=$version" "/DAppArch=${{ matrix.inno_arch }}" "/DOutputName=${{ matrix.setup_name }}" "/DExePath=..\target\${{ matrix.rust_target }}\release\tiyatube.exe" installer\tiyatube.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
           # zip: the app and libmpv, to run without installing
-          $stage = "dist/TiyaTube-Windows-x64"
+          $stage = "dist/${{ matrix.zip_name }}"
           New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item target/release/tiyatube.exe, third_party/mpv/libmpv-2.dll, README.md, RELEASE_NOTES.md "$stage/"
+          Copy-Item "target/${{ matrix.rust_target }}/release/tiyatube.exe", third_party/mpv/libmpv-2.dll, README.md, RELEASE_NOTES.md "$stage/"
           New-Item -ItemType File -Path "$stage/tiyatube.portable" | Out-Null
           New-Item -ItemType Directory -Force "$stage/vulkan" | Out-Null
           Copy-Item third_party/vulkan/vulkan-1.dll, third_party/vulkan/LICENSE.txt "$stage/vulkan/"
           New-Item -ItemType Directory -Force "$stage/licenses/smarttube-subtitles" | Out-Null
           Copy-Item third_party/smarttube-subtitles/* "$stage/licenses/smarttube-subtitles/"
           Copy-Item LICENSE "$stage/LICENSE.txt"
-          Compress-Archive -Path "$stage/*" -DestinationPath "dist/TiyaTube-Windows-x64.zip" -Force
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/${{ matrix.zip_name }}.zip" -Force
           Remove-Item -Recurse $stage
 
           Push-Location dist
-          Get-FileHash TiyaTube-Setup.exe, TiyaTube-Windows-x64.zip -Algorithm SHA256 | ForEach-Object {
+          Get-FileHash "${{ matrix.setup_name }}.exe", "${{ matrix.zip_name }}.zip" -Algorithm SHA256 | ForEach-Object {
             "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
-          } | Set-Content -Encoding utf8 SHA256SUMS.txt
+          } | Set-Content -Encoding utf8 "SHA256SUMS-${{ matrix.arch }}.txt"
           Pop-Location
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v4
         if: inputs.package
         with:
-          name: windows-x64
+          name: windows-${{ matrix.arch }}
           path: |
-            dist/TiyaTube-Setup.exe
-            dist/TiyaTube-Windows-x64.zip
-            dist/SHA256SUMS.txt
-            RELEASE_NOTES.md
+            dist/${{ matrix.setup_name }}.exe
+            dist/${{ matrix.zip_name }}.zip
+            dist/SHA256SUMS-${{ matrix.arch }}.txt
           if-no-files-found: error

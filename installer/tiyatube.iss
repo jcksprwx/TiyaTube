@@ -7,6 +7,15 @@
 #ifndef AppVersion
   #define AppVersion "1.0.1"
 #endif
+#ifndef AppArch
+  #define AppArch "x64compatible"
+#endif
+#ifndef OutputName
+  #define OutputName "TiyaTube-Setup"
+#endif
+#ifndef ExePath
+  #define ExePath "..\target\release\tiyatube.exe"
+#endif
 
 #define AppName "TiyaTube"
 #define AppExe "tiyatube.exe"
@@ -29,15 +38,15 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
 OutputDir={#Root}\dist
-OutputBaseFilename=TiyaTube-Setup
+OutputBaseFilename={#OutputName}
 SetupIconFile={#Root}\assets\tiyatube.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#AppArch}
+ArchitecturesInstallIn64BitMode={#AppArch}
 CloseApplications=yes
 CloseApplicationsFilter={#AppExe}
 RestartApplications=no
@@ -55,7 +64,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Per-user installation by default; user data under %APPDATA%\TiyaTube
 ; (settings.json, tiyatube.db, thumbnails, cache) is preserved on uninstall.
 [Files]
-Source: "{#Root}\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\third_party\mpv\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\third_party\vulkan\vulkan-1.dll"; DestDir: "{app}\vulkan"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Root}\third_party\vulkan\LICENSE.txt"; DestDir: "{app}\vulkan"; Flags: ignoreversion skipifsourcedoesntexist
