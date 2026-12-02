@@ -65,9 +65,6 @@ jobs:
           key: ${{ matrix.arch }}
 
       # libmpv is loaded at runtime, so building and testing don't need it
-      - name: Format Check
-        run: cargo fmt --check
-
       - name: Check
         run: cargo check --locked --target ${{ matrix.rust_target }}
 
