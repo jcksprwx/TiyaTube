@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=1.0.3">
+<link rel="stylesheet" href="styles.css?v=1.0.4">
 </head>
 <body>
 <div class="page-loader" id="page-loader" aria-hidden="true">
@@ -363,16 +363,87 @@
     </div>
   </section>
 
-  <section class="section" aria-labelledby="stack-title">
-    <div class="section__head">
+  <section class="section hood" id="hood" aria-labelledby="stack-title">
+    <div class="hood__head">
       <div class="eyebrow">Under the Hood</div>
-      <h2 class="section__title" id="stack-title">Engineered with native desktop primitives.</h2>
+      <h2 class="hood__title" id="stack-title">No Chromium<br>anywhere in the player.</h2>
+      <p class="hood__sub">The interface is <span>GPUI</span> on the GPU. Playback is <span>libmpv</span> with hardware decoding. Browsing goes straight to YouTube&rsquo;s internal API with local SQLite indexing.</p>
     </div>
-    <div class="stack">
-      <div class="stack__item"><strong>Rust + GPUI</strong><span>GPU-accelerated UI rendering with zero Electron or WebView overhead.</span></div>
-      <div class="stack__item"><strong>libmpv + HWDec</strong><span>Hardware-accelerated decoding, aspect auto-crop, chapters, and frame stepping.</span></div>
-      <div class="stack__item"><strong>SQLite + Auto-Repair</strong><span>Local history, playlists, shortcuts, and themes with automatic corruption recovery.</span></div>
-      <div class="stack__item"><strong>Embedded QuickJS</strong><span>Solves stream URL challenges natively without external runtimes required.</span></div>
+
+    <div class="hood-flow">
+      <svg class="hood-svg" viewBox="0 0 1000 320" preserveAspectRatio="none" aria-hidden="true">
+        <!-- incoming paths (left cards -> center hub) -->
+        <path class="hood-line" d="M 270 52 C 345 52, 355 152, 415 158" />
+        <path class="hood-line" d="M 270 160 C 340 160, 355 160, 415 160" />
+        <path class="hood-line" d="M 270 268 C 345 268, 355 168, 415 162" />
+
+        <path class="hood-pulse hood-pulse--in" style="animation-delay: 0s;" d="M 270 52 C 345 52, 355 152, 415 158" />
+        <path class="hood-pulse hood-pulse--in" style="animation-delay: -0.9s;" d="M 270 160 C 340 160, 355 160, 415 160" />
+        <path class="hood-pulse hood-pulse--in" style="animation-delay: -1.8s;" d="M 270 268 C 345 268, 355 168, 415 162" />
+
+        <!-- outgoing paths (center hub -> right cards) -->
+        <path class="hood-line" d="M 585 158 C 645 152, 655 52, 730 52" />
+        <path class="hood-line" d="M 585 160 C 645 160, 660 160, 730 160" />
+        <path class="hood-line" d="M 585 162 C 645 168, 655 268, 730 268" />
+
+        <path class="hood-pulse hood-pulse--out" style="animation-delay: -0.4s;" d="M 585 158 C 645 152, 655 52, 730 52" />
+        <path class="hood-pulse hood-pulse--out" style="animation-delay: -1.3s;" d="M 585 160 C 645 160, 660 160, 730 160" />
+        <path class="hood-pulse hood-pulse--out" style="animation-delay: -2.2s;" d="M 585 162 C 645 168, 655 268, 730 268" />
+      </svg>
+
+      <div class="hood-col hood-col--in">
+        <div class="hood-node">
+          <span class="hood-dot hood-dot--in" aria-hidden="true"></span>
+          <div class="hood-node__text">
+            <strong>YouTube InnerTube</strong>
+            <span>direct stream API</span>
+          </div>
+        </div>
+        <div class="hood-node">
+          <span class="hood-dot hood-dot--in" aria-hidden="true"></span>
+          <div class="hood-node__text">
+            <strong>SponsorBlock &amp; DeArrow</strong>
+            <span>RYD &amp; community metadata</span>
+          </div>
+        </div>
+        <div class="hood-node">
+          <span class="hood-dot hood-dot--in" aria-hidden="true"></span>
+          <div class="hood-node__text">
+            <strong>SQLite &amp; QuickJS</strong>
+            <span>local library + auto-repair</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hood-hub">
+        <img src="logo.png" alt="TiyaTube" width="54" height="54">
+        <strong>TiyaTube</strong>
+        <span>Rust &middot; GPUI</span>
+      </div>
+
+      <div class="hood-col hood-col--out">
+        <div class="hood-node hood-node--right">
+          <div class="hood-node__text">
+            <strong>GPUI + GPU Render</strong>
+            <span>every pixel native</span>
+          </div>
+          <span class="hood-dot hood-dot--out" aria-hidden="true"></span>
+        </div>
+        <div class="hood-node hood-node--right">
+          <div class="hood-node__text">
+            <strong>libmpv + FFmpeg</strong>
+            <span>HWDec &amp; yt-dlp downloads</span>
+          </div>
+          <span class="hood-dot hood-dot--out" aria-hidden="true"></span>
+        </div>
+        <div class="hood-node hood-node--right">
+          <div class="hood-node__text">
+            <strong>System media controls</strong>
+            <span>SMTC &middot; MPRIS &middot; LAN Cast</span>
+          </div>
+          <span class="hood-dot hood-dot--out" aria-hidden="true"></span>
+        </div>
+      </div>
     </div>
   </section>
 

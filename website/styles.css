@@ -524,17 +524,168 @@ kbd {
 }
 
 /* ---------- architecture stack strip ---------- */
-.stack {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+/* ---------- under the hood flow ---------- */
+.hood__head {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto 48px;
 }
-.stack__item {
-  padding: 20px; border-radius: 18px;
-  border: 1px solid var(--line); background: var(--surface);
+.hood__head .eyebrow {
+  color: #f59e0b;
+  letter-spacing: 0.14em;
 }
-.stack__item strong { display: block; font: 700 16px/1.2 var(--display); margin-bottom: 6px; }
-.stack__item span { font-size: 13.5px; color: var(--ink-2); }
-@media (max-width: 860px) { .stack { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 520px) { .stack { grid-template-columns: 1fr; } }
+.hood__title {
+  margin: 12px 0 16px;
+  font: 900 clamp(32px, 5vw, 54px)/1.05 var(--display);
+  letter-spacing: -0.03em;
+}
+.hood__sub {
+  margin: 0 auto;
+  max-width: 580px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.hood__sub span {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.28);
+  text-underline-offset: 4px;
+}
+.hood-flow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 270px) 1fr minmax(220px, 270px);
+  align-items: center;
+  min-height: 320px;
+  gap: 20px;
+}
+.hood-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.hood-line {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1.25;
+}
+.hood-pulse {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 28 240;
+  animation: hoodFlow 2.6s linear infinite;
+}
+.hood-pulse--in {
+  stroke: #f59e0b;
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.85));
+}
+.hood-pulse--out {
+  stroke: var(--red);
+  filter: drop-shadow(0 0 6px rgba(255, 0, 51, 0.85));
+}
+@keyframes hoodFlow {
+  from { stroke-dashoffset: 268; }
+  to { stroke-dashoffset: 0; }
+}
+.hood-col {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+.hood-node {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(12, 12, 18, 0.82);
+  backdrop-filter: blur(10px);
+  transition: border-color 0.25s, transform 0.25s;
+}
+.hood-node:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  transform: translateY(-2px);
+}
+.hood-node--right {
+  justify-content: flex-end;
+  text-align: right;
+}
+.hood-node__text strong {
+  display: block;
+  font: 700 14.5px/1.25 var(--display);
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+.hood-node__text span {
+  display: block;
+  font: 400 12.5px/1.3 var(--mono);
+  color: var(--ink-2);
+}
+.hood-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.hood-dot--in {
+  background: #f59e0b;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.75);
+}
+.hood-dot--out {
+  background: var(--red);
+  box-shadow: 0 0 10px rgba(255, 0, 51, 0.75);
+}
+.hood-hub {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  width: 170px;
+  height: 170px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 0, 51, 0.38);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 0, 51, 0.14), rgba(14, 14, 22, 0.94) 72%);
+  box-shadow: 0 0 42px -10px rgba(255, 0, 51, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+.hood-hub img {
+  display: block;
+  margin-bottom: 2px;
+}
+.hood-hub strong {
+  font: 800 16px/1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+.hood-hub span {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-2);
+}
+@media (max-width: 860px) {
+  .hood-flow {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    min-height: auto;
+  }
+  .hood-svg { display: none; }
+  .hood-node--right {
+    justify-content: flex-start;
+    text-align: left;
+    flex-direction: row-reverse;
+  }
+}
 
 /* ---------- download ---------- */
 .dl-box {
