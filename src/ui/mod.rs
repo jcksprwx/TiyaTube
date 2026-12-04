@@ -464,10 +464,9 @@ pub fn copy_text_to_clipboard(text: String, cx: &mut App) {
 pub const BRAND_RED: u32 = 0xFF0033;
 pub const BRAND_VIOLET: u32 = 0x7A3CF5;
 
-/// The TiyaTube app logo in the current accent colour.
+/// The TiyaTube app logo.
 pub fn logo(size: Pixels) -> Img {
-    let accent = app_icon::icon_accent(crate::store::settings_snapshot().accent);
-    img(SharedString::from(format!("brand/logo-{accent:06x}.svg"))).size(size).flex_none()
+    img("brand/logo.png").size(size).flex_none()
 }
 
 /// "TiyaTube" wordmark next to the logo.

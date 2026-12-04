@@ -87,6 +87,8 @@ pub struct Settings {
     pub search_history_enabled: bool,
     /// look for a new version on GitHub at startup
     pub check_updates: bool,
+    /// "stable" | "beta"
+    pub update_channel: String,
     // Subscriptions
     pub feed_source: String,
     pub feed_include_shorts: bool,
@@ -241,6 +243,7 @@ impl Default for Settings {
             history_enabled: true,
             search_history_enabled: true,
             check_updates: true,
+            update_channel: if env!("CARGO_PKG_VERSION").contains('-') { "beta" } else { "stable" }.into(),
             feed_source: "full".into(),
             feed_include_shorts: false,
             feed_include_live: true,

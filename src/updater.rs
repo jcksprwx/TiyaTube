@@ -1,4 +1,4 @@
-//! In-app updates from the project's GitHub releases (pre-releases included).
+//! In-app updates from the project's GitHub releases (Stable or Beta channel).
 use crate::api::http;
 use crate::i18n::tf;
 use crate::store;
@@ -165,12 +165,23 @@ fn parse_release(r: &Value) -> Option<Release> {
     })
 }
 
-/// The newest published release from GitHub, if it is newer than this build.
+pub fn is_beta_channel() -> bool {
+    store::settings_snapshot().update_channel == "beta"
+}
+
+fn release_matches_channel(r: &Release, beta: bool) -> bool {
+    beta || (!r.prerelease && !r.tag.contains('-'))
+}
+
+/// The newest published release from GitHub matching the active update channel,
+/// if it is newer than this build.
 /// Queries `/releases/latest` first, falling back to `/releases?per_page=15` so
-/// pre-releases are also discovered and empty/404 release feeds report up-to-date.
+/// pre-releases are also discovered on the Beta channel and empty/404 release
+/// feeds report up-to-date.
 pub fn check() -> Result<Option<Release>> {
+    let beta = is_beta_channel();
     let mut best: Option<Release> = match http::get_json(LATEST_RELEASE_API) {
-        Ok(v) => parse_release(&v),
+        Ok(v) => parse_release(&v).filter(|r| release_matches_channel(r, beta)),
         Err(e) if e.to_string().contains("HTTP 404") => None,
         Err(e) => return Err(e),
     };
@@ -183,6 +194,7 @@ pub fn check() -> Result<Option<Release>> {
                 let from_list = list
                     .iter()
                     .filter_map(parse_release)
+                    .filter(|r| release_matches_channel(r, beta))
                     .max_by(|a, b| parse_version(&a.tag).cmp(&parse_version(&b.tag)));
                 if let Some(cand) = from_list {
                     if best
@@ -200,6 +212,12 @@ pub fn check() -> Result<Option<Release>> {
     }
 
     Ok(best.filter(|r| is_newer(&r.tag, current_version())))
+}
+
+pub fn reset_status(cx: &mut App) {
+    if !matches!(cx.default_global::<Updates>().status, Status::Checking | Status::Downloading(_, _)) {
+        set_status(Status::Idle, cx);
+    }
 }
 
 fn set_status(st: Status, cx: &mut App) {

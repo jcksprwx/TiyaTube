@@ -1,11 +1,11 @@
 ; TiyaTube installer (Inno Setup 6)
 ; Build:  ISCC.exe /DAppVersion=1.0.1 installer\tiyatube.iss
 ;
-; Installs per-user (%LOCALAPPDATA%\Programs\TiyaTube) with no UAC prompt, or updates
+; Installs per-user (%LOCALAPPDATA%\Programs\TiyaApps\TiyaTube) with no UAC prompt, or updates
 ; an extracted portable folder in-place when launched with /PORTABLEUPDATE=1.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.3"
+  #define AppVersion "1.0.4-beta.1"
 #endif
 #ifndef AppArch
   #define AppArch "x64compatible"
@@ -32,8 +32,8 @@ AppPublisher={#AppPublisher}
 AppPublisherURL=https://github.com/jcksprwx/TiyaTube
 AppSupportURL=https://github.com/jcksprwx/TiyaTube/issues
 AppUpdatesURL=https://github.com/jcksprwx/TiyaTube/releases
-DefaultDirName={localappdata}\Programs\{#AppName}
-DefaultGroupName={#AppName}
+DefaultDirName={localappdata}\Programs\TiyaApps\{#AppName}
+DefaultGroupName=TiyaApps\{#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
@@ -74,7 +74,7 @@ Source: "{#Root}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\RELEASE_NOTES.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Check: not IsPortableUpdate
+Name: "{autoprograms}\TiyaApps\{#AppName}"; Filename: "{app}\{#AppExe}"; Check: not IsPortableUpdate
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]

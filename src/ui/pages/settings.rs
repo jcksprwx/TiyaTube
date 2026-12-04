@@ -1478,7 +1478,32 @@ impl SettingsPage {
 
     fn about(&self, cx: &mut Context<Self>) -> Div {
         let s = store::settings_snapshot();
+        let p = pal(cx);
         let mpv = crate::player::mpv::available();
+        let is_beta = s.update_channel == "beta";
+        let mut channel_bar = div().flex().gap_1().p(px(3.)).rounded_lg().bg(p.chip);
+        for (ch, label) in [("stable", "Stable"), ("beta", "Beta")] {
+            let is_on = if is_beta { ch == "beta" } else { ch == "stable" };
+            channel_bar = channel_bar.child(
+                div()
+                    .id(SharedString::from(format!("upd-ch-{ch}")))
+                    .px_3()
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_sm()
+                    .when(is_on, |d| d.bg(p.accent).text_color(white()).font_weight(FontWeight::MEDIUM))
+                    .when(!is_on, |d| d.text_color(p.text).hover(move |st| st.bg(p.hover)))
+                    .child(t(label).to_string())
+                    .on_click(move |_, _, cx| {
+                        store::update_settings(|s| s.update_channel = ch.into());
+                        crate::updater::reset_status(cx);
+                        cx.refresh_windows();
+                    }),
+            );
+        }
         card(cx)
             .child(row("TiyaTube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
             .child(row_text("Author", "Rituraj", div(), cx))
@@ -1491,7 +1516,7 @@ impl SettingsPage {
                 use crate::updater::Status;
                 let status = cx.default_global::<crate::updater::Updates>().status.clone();
                 let text = match &status {
-                    Status::Idle => t("Pre-releases included").to_string(),
+                    Status::Idle => if is_beta { t("Beta channel (pre-releases included)") } else { t("Stable channel") }.to_string(),
                     Status::Checking => t("Checking…").to_string(),
                     Status::UpToDate => t("You have the latest version").to_string(),
                     Status::Available(r) => tf!("{0} is available", r.name),
@@ -1504,6 +1529,12 @@ impl SettingsPage {
                 };
                 row("Updates", &text, btn, cx)
             })
+            .child(row(
+                "Update channel",
+                if is_beta { "Receive beta pre-releases and stable releases" } else { "Receive stable releases only" },
+                channel_bar,
+                cx,
+            ))
             .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
             .child(row("GitHub", "github.com/jcksprwx/TiyaTube", pill("abt-repo", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 let _ = open::that(crate::updater::REPO_URL);
