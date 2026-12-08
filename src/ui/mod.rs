@@ -42,6 +42,8 @@ pub struct Pal {
     pub sidebar_width: f32,
     pub card_radius: f32,
     pub thumb_radius: f32,
+    /// youtube.com's green for the "Members only" label
+    pub members: Hsla,
 }
 
 impl Global for Pal {}
@@ -57,6 +59,12 @@ fn mix_rgb(a: u32, b: u32, t: f32) -> u32 {
 }
 
 impl Pal {
+    /// A button while it's held down: a step past `hover`, like youtube.com's
+    /// press feedback.
+    pub fn pressed(&self) -> Hsla {
+        if self.dark { rgb(0x4a4a4a).into() } else { rgb(0xd4d4d4).into() }
+    }
+
     pub fn from_theme(t: &crate::theme::ThemeDefinition) -> Self {
         let dark = t.dark;
         let bg_u32 = t.background;
@@ -95,6 +103,7 @@ impl Pal {
             sidebar_width: t.sidebar_width,
             card_radius: t.card_radius,
             thumb_radius: t.thumbnail_radius,
+            members: rgb(0x2ba640).into(),
         }
     }
 
@@ -148,6 +157,8 @@ pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
 
 // ───────────────────────── icons ─────────────────────────
 
+/// A Lucide icon. Give it a `text_color`: an svg paints only with its own colour
+/// (it doesn't inherit the parent's), so one without stays invisible.
 pub fn icon(name: &str) -> Svg {
     svg().path(SharedString::from(format!("icons/{name}.svg"))).flex_none().size_5()
 }
@@ -279,6 +290,7 @@ pub fn icon_button(id: impl Into<ElementId>, name: &str, cx: &App) -> Stateful<D
         .cursor_pointer()
         .text_color(p.text)
         .hover(move |s| s.bg(p.hover))
+        .active(move |s| s.bg(p.pressed()))
         .child(icon(name).text_color(p.text))
 }
 
@@ -303,6 +315,7 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
         .hover(move |s| s.bg(p.hover))
+        .active(move |s| s.bg(p.pressed()))
         .when_some(icon_name.map(str::to_string), |d, n| d.child(icon(&n).size_4().text_color(p.text)))
         .when(!label.is_empty(), |d| d.child(label))
 }
@@ -319,7 +332,7 @@ pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bo
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
         .when(active, |d| d.bg(p.chip_active_bg).text_color(p.chip_active_fg))
-        .when(!active, move |d| d.bg(p.chip).text_color(p.text).hover(move |s| s.bg(p.hover)))
+        .when(!active, move |d| d.bg(p.chip).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
         .child(label.into())
 }
 
@@ -371,6 +384,23 @@ pub fn empty_state(icon_name: &str, title: &str, subtitle: &str, cx: &App) -> Di
 
 pub fn error_state(err: &str, cx: &App) -> Div {
     empty_state("circle-alert", "Something went wrong", &friendly_error(err), cx)
+}
+
+pub fn incognito_state(subtitle: &str, cx: &App) -> Div {
+    div()
+        .size_full()
+        .p_6()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(empty_state("incognito", "You're incognito", crate::i18n::t(subtitle), cx))
+                .child(
+                    pill("incognito-off-page", Some("incognito"), "Turn off Incognito", cx)
+                        .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx)),
+                ),
+        )
 }
 
 /// One readable line instead of raw HTTP bodies or error chains.

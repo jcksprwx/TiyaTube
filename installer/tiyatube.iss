@@ -5,7 +5,7 @@
 ; an extracted portable folder in-place when launched with /PORTABLEUPDATE=1.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.4-beta.1"
+  #define AppVersion "1.0.4-beta.2"
 #endif
 #ifndef AppArch
   #define AppArch "x64compatible"

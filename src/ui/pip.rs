@@ -59,6 +59,8 @@ pub fn open(cx: &mut App) {
         window_min_size: Some(gpui_kit::size(px(256.), px(144.))),
         // never the active window on macOS (see focus), which GPUI otherwise limits to ~30 fps
         inactive_frame_interval: None,
+        // no 30 fps cap in the "power-saver" profile either (see main.rs)
+        low_power_frame_interval: None,
         ..Default::default()
     };
     let res = gpui_kit::open_window(opts, cx, |window, cx| {
@@ -171,7 +173,7 @@ fn placeholder() -> impl IntoElement {
         .items_center()
         .justify_center()
         .gap_3()
-        .child(icon("picture-in-picture").size_8())
+        .child(icon("picture-in-picture").size_8().text_color(white()))
         .child(crate::i18n::t("Playing in picture-in-picture").to_string())
         .child(
             div()
@@ -231,21 +233,13 @@ impl PipView {
             match matched {
                 Some(ShortcutAction::PlayPause) => {
                     if !ev.is_held {
-                        pl.toggle_pause(cx);
+                        pl.toggle_pause_with_feedback(cx);
                     }
                 }
-                Some(ShortcutAction::SeekBack10) => pl.seek_by(-10.0),
-                Some(ShortcutAction::SeekForward10) => pl.seek_by(10.0),
-                Some(ShortcutAction::SeekBack) => {
-                    let before = pl.time;
-                    pl.seek_by(-step);
-                    pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
-                }
-                Some(ShortcutAction::SeekForward) => {
-                    let before = pl.time;
-                    pl.seek_by(step);
-                    pl.show_keyboard_feedback(KeyboardFeedback::Seek(pl.time - before), cx);
-                }
+                Some(ShortcutAction::SeekBack10) => pl.seek_by_with_feedback(-10.0, cx),
+                Some(ShortcutAction::SeekForward10) => pl.seek_by_with_feedback(10.0, cx),
+                Some(ShortcutAction::SeekBack) => pl.seek_by_with_feedback(-step, cx),
+                Some(ShortcutAction::SeekForward) => pl.seek_by_with_feedback(step, cx),
                 Some(ShortcutAction::SeekStart) => pl.seek_to(0.0),
                 Some(ShortcutAction::SeekEnd) => {
                     let d = pl.duration;
@@ -259,14 +253,12 @@ impl PipView {
                     pl.set_volume(pl.volume - 5.0);
                     pl.show_keyboard_feedback(KeyboardFeedback::Volume(pl.volume), cx);
                 }
-                Some(ShortcutAction::Mute) => pl.toggle_mute(),
+                Some(ShortcutAction::Mute) => pl.toggle_mute_with_feedback(cx),
                 Some(ShortcutAction::SpeedDown) => {
-                    pl.step_speed(false);
-                    crate::ui::toast(cx, crate::i18n::tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
+                    pl.step_speed_with_feedback(false, cx);
                 }
                 Some(ShortcutAction::SpeedUp) => {
-                    pl.step_speed(true);
-                    crate::ui::toast(cx, crate::i18n::tf!("Speed {0}x", format_args!("{:.2}", pl.speed)));
+                    pl.step_speed_with_feedback(true, cx);
                 }
                 Some(ShortcutAction::ToggleCaptions) => pl.toggle_captions(cx),
                 Some(ShortcutAction::Screenshot) => pl.screenshot(cx),
@@ -294,7 +286,9 @@ impl PipView {
 }
 
 impl Render for PipView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // the player's right-click menu opens here, at the pointer (#280)
+        let menu = crate::ui::app::menu_element(window, cx);
         div()
             .id("pip")
             .group("pip")
@@ -346,5 +340,6 @@ impl Render for PipView {
                             }),
                     ),
             )
+            .children(menu)
     }
 }
