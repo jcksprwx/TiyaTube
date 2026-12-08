@@ -956,5 +956,17 @@
   "YouTube blocked anonymous playback for this video. Turn off Incognito to play it with your account.": "YouTube blocked anonymous playback for this video. Turn off Incognito to play it with your account.",
   "{0} · Paused while Incognito is on": "{0} · Paused while Incognito is on",
   "Delete downloaded installer after update": "Delete downloaded installer after update",
-  "Frees disk space once the update finishes installing": "Frees disk space once the update finishes installing"
+  "Frees disk space once the update finishes installing": "Frees disk space once the update finishes installing",
+  "These are built into TiyaTube, so they work without YouTube Premium and without signing in.": "These are built into TiyaTube, so they work without YouTube Premium and without signing in.",
+  "Keep TiyaTube open in the Windows notification area when you minimize or close it": "Keep TiyaTube open in the Windows notification area when you minimize or close it",
+  "Which YouTube app TiyaTube presents itself as to get video streams. Try another one if videos stop playing or fail to load.": "Which YouTube app TiyaTube presents itself as to get video streams. Try another one if videos stop playing or fail to load.",
+  "Needed for downloads above 360p. TiyaTube can fetch it for you": "Needed for downloads above 360p. TiyaTube can fetch it for you",
+  "Needed to join video and audio above 360p. TiyaTube can fetch it for you": "Needed to join video and audio above 360p. TiyaTube can fetch it for you",
+  "Takeout, NewPipe, FreeTube, OPML or TiyaTube backup": "Takeout, NewPipe, FreeTube, OPML or TiyaTube backup",
+  "Videos you watch in TiyaTube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.": "Videos you watch in TiyaTube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.",
+  "Play up to three tabs at once. Restart TiyaTube to apply.": "Play up to three tabs at once. Restart TiyaTube to apply.",
+  "TiyaTube restarts by itself when it's done.": "TiyaTube restarts by itself when it's done.",
+  "Playing in {0}. Keep TiyaTube open while it plays": "Playing in {0}. Keep TiyaTube open while it plays",
+  "TiyaTube {0} is the latest version": "TiyaTube {0} is the latest version",
+  "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening tiyatube.exe, or use the Windows installer.": "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening tiyatube.exe, or use the Windows installer."
 }
