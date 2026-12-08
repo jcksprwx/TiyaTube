@@ -3588,7 +3588,7 @@ impl AppView {
             ))
             .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx));
         let incognito = crate::incognito::active();
-        let SidebarData { playlists, subs } = if incognito {
+        let SidebarData { playlists, subs, .. } = if incognito {
             SidebarData { key: 0, playlists: Vec::new(), subs: Vec::new() }
         } else {
             self.sidebar_data()
