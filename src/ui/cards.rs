@@ -182,13 +182,17 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         })
 }
 
-pub fn download_menu_items(video: &VideoItem, anchor: Point<Pixels>) -> Vec<MenuItem> {
+pub fn download_menu_items(video: &VideoItem, anchor: Point<Pixels>, streams: Option<&StreamInfo>) -> Vec<MenuItem> {
     let mut items: Vec<_> = crate::downloads::FORMATS
         .iter()
         .map(|&(format, label)| {
             let video = video.clone();
             let icon = if format == "audio" { "music" } else { "film" };
-            MenuItem::new(icon, t(label), move |_, cx| {
+            let text = match streams.and_then(|info| crate::downloads::estimate_size(info, format)) {
+                Some(bytes) => format!("{} · {}", t(label), crate::downloads::format_size(bytes)),
+                None => t(label).to_string(),
+            };
+            MenuItem::new(icon, text, move |_, cx| {
                 crate::downloads::start(video.clone(), Some(format.into()), cx);
             })
         })

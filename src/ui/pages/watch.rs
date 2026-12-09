@@ -929,7 +929,14 @@ impl WatchPage {
                                 copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
                             }))
                             .child(pill("w-dl", Some("download"), "Download", cx).on_click(move |ev, window, cx| {
-                                open_menu(ev.position(), download_menu_items(&v_dl, ev.position()), window, cx);
+                                let streams = {
+                                    let pl = player(cx).read(cx);
+                                    (pl.video.as_ref().map(|v| v.id.as_str()) == Some(v_dl.id.as_str()))
+                                        .then(|| pl.streams.as_ref())
+                                        .flatten()
+                                        .cloned()
+                                };
+                                open_menu(ev.position(), download_menu_items(&v_dl, ev.position(), streams.as_ref()), window, cx);
                             }))
                             .child(pill("w-save", Some("bookmark"), "Save", cx).on_click(move |_, window, cx| {
                                 crate::ui::app::open_save_dialog(v_save.clone(), window, cx)

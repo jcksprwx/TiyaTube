@@ -53,6 +53,57 @@ pub const FORMATS: &[(&str, &str)] = &[
     ("audio", "Audio only"),
 ];
 
+fn stream_bytes(f: &crate::api::types::StreamFormat, duration_secs: f64) -> Option<u64> {
+    if let Some(len) = f.content_length.filter(|&n| n > 0) {
+        return Some(len);
+    }
+    if f.bitrate > 0 && duration_secs > 0.0 {
+        return Some(((f.bitrate as f64 / 8.0) * duration_secs) as u64);
+    }
+    None
+}
+
+/// Estimates the download size in bytes for one of `FORMATS` using `info`.
+pub fn estimate_size(info: &crate::api::types::StreamInfo, format: &str) -> Option<u64> {
+    let dur = info.length_secs as f64;
+    let s = store::settings_snapshot();
+    if format == "audio" {
+        let (_, a) = streams::pick_formats(info, 0, "auto", None);
+        return a.and_then(|f| stream_bytes(f, dur));
+    }
+    let (max_h, codec) = match format {
+        "mp4" => (1080, "h264"),
+        "best" => (0, s.codec_pref.as_str()),
+        "720" => (720, s.codec_pref.as_str()),
+        "480" => (480, s.codec_pref.as_str()),
+        _ => (1080, s.codec_pref.as_str()),
+    };
+    let (v, a) = streams::pick_formats(info, max_h, codec, None);
+    let vb = v.and_then(|f| stream_bytes(f, dur));
+    let ab = a.and_then(|f| stream_bytes(f, dur));
+    match (vb, ab) {
+        (Some(vb), Some(ab)) => Some(vb + ab),
+        (Some(vb), None) => Some(vb),
+        (None, _) => info.muxed.last().and_then(|m| stream_bytes(m, dur)),
+    }
+}
+
+pub fn format_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("~{:.1} GB", b / GB)
+    } else if b >= 10.0 * MB {
+        format!("~{:.0} MB", b / MB)
+    } else if b >= MB {
+        format!("~{:.1} MB", b / MB)
+    } else {
+        format!("~{:.0} KB", (b / KB).max(1.0))
+    }
+}
+
 /// Starts several downloads, asking for the folder at most once.
 pub fn start_many(videos: Vec<VideoItem>, cx: &mut App) {
     if videos.is_empty() {
@@ -1126,5 +1177,43 @@ mod name_tests {
         assert_eq!(super::custom_name(&v, "  "), None);
         assert_eq!(super::custom_name(&v, "{channel} - {title} ({id})").as_deref(), Some("Chan - A_B_ test_ (e_04ZrNroTo)"));
         assert_eq!(super::custom_name(&v, "{title}...").as_deref(), Some("A_B_ test_"));
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use crate::api::types::{StreamFormat, StreamInfo};
+
+    #[test]
+    fn estimates_and_formats_sizes() {
+        let info = StreamInfo {
+            length_secs: 100,
+            video: vec![
+                StreamFormat {
+                    height: 1080,
+                    codecs: "avc1".into(),
+                    content_length: Some(40 * 1024 * 1024),
+                    ..Default::default()
+                },
+                StreamFormat {
+                    height: 720,
+                    codecs: "avc1".into(),
+                    bitrate: 800_000,
+                    ..Default::default()
+                },
+            ],
+            audio: vec![StreamFormat {
+                is_audio: true,
+                codecs: "mp4a".into(),
+                content_length: Some(2 * 1024 * 1024),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(super::estimate_size(&info, "audio"), Some(2 * 1024 * 1024));
+        assert_eq!(super::estimate_size(&info, "1080"), Some(42 * 1024 * 1024));
+        assert_eq!(super::estimate_size(&info, "720"), Some(10_000_000 + 2 * 1024 * 1024));
+        assert_eq!(super::format_size(42 * 1024 * 1024), "~42 MB");
+        assert_eq!(super::format_size(2 * 1024 * 1024), "~2.0 MB");
     }
 }
