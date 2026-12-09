@@ -25,6 +25,9 @@ pub struct VideoItem {
     /// Only channel members can watch it (youtube.com's green "Members only" label).
     #[serde(default)]
     pub is_members_only: bool,
+    /// Watch progress fraction (0.0..=1.0) reported by YouTube's thumbnail overlay, if any.
+    #[serde(default)]
+    pub watched_percent: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

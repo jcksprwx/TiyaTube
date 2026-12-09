@@ -120,7 +120,7 @@ fn members_only_label(v: &VideoItem, p: Pal) -> Option<Div> {
     })
 }
 
-fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
+fn badge(v: &VideoItem, has_progress: bool, cx: &App) -> Option<AnyElement> {
     let _ = cx;
     let (text, bg): (String, Hsla) = if v.is_live {
         (t("LIVE").into(), rgb(0xcc0000).into())
@@ -134,7 +134,7 @@ fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .absolute()
-            .bottom_1()
+            .bottom(if has_progress { px(8.) } else { px(4.) })
             .right_1()
             .px_1()
             .rounded_sm()
@@ -149,7 +149,9 @@ fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
 
 pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixels, cx: &App) -> Div {
     let p = pal(cx);
-    let progress = watched_progress(&v.id, cx);
+    let progress = watched_progress(&v.id, cx)
+        .or_else(|| (!crate::incognito::active()).then_some(v.watched_percent).flatten())
+        .filter(|pr| *pr > 0.0);
     let radius = radius * thumbnail_corner_scale();
     div()
         .relative()
@@ -165,21 +167,17 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         // overflow_hidden clips to a rectangle, so the image rounds its own corners
         .child(img(SharedString::from(url)).size_full().rounded(radius).aspect_ratio(w / h).object_fit(ObjectFit::Cover))
         .child(crate::player::preview::slot_marker(&v.id, cx))
-        .children(badge(v, cx))
-        .when_some(progress.filter(|p| *p > 0.01), |d, pr| {
+        .children(badge(v, progress.is_some(), cx))
+        .when_some(progress, |d, pr| {
             d.child(
-                // a rectangle would stick out past the rounded bottom corners, so the bar
-                // stops short of them
                 div()
                     .absolute()
                     .bottom_0()
-                    .left(radius * 0.5)
-                    .right(radius * 0.5)
+                    .left_0()
+                    .right_0()
                     .h(px(4.))
-                    .rounded_full()
-                    .overflow_hidden()
-                    .bg(hsla(0., 0., 0.6, 0.6))
-                    .child(div().h_full().w(relative(pr)).rounded_full().bg(p.accent)),
+                    .bg(hsla(0., 0., 0.55, 0.65))
+                    .child(div().h_full().w(relative(pr.clamp(0.0, 1.0))).min_w(px(6.)).bg(p.accent)),
             )
         })
 }

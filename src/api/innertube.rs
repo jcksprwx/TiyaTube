@@ -247,6 +247,7 @@ pub(crate) fn parse_tile(t: &Value) -> Option<VideoItem> {
         is_live,
         playlist_id: show_playlist,
         is_members_only: crate::api::json::is_members_only(t),
+        watched_percent: parse_watched_percent(t),
         ..Default::default()
     })
 }
@@ -311,7 +312,15 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
         is_upcoming,
         playlist_id: None,
         is_members_only: crate::api::json::is_members_only(r),
+        watched_percent: parse_watched_percent(r),
     })
+}
+
+fn parse_watched_percent(v: &Value) -> Option<f32> {
+    let pct = find(v, "thumbnailOverlayResumePlaybackRenderer")
+        .and_then(|o| o.get("percentDurationWatched"))
+        .and_then(Value::as_f64)?;
+    (pct > 0.0 && pct.is_finite()).then(|| (pct as f32 / 100.0).clamp(0.0, 1.0))
 }
 
 pub fn default_thumb(id: &str) -> String {
@@ -479,6 +488,7 @@ fn parse_lockup(l: &Value) -> Option<Item> {
                 is_upcoming,
                 is_short,
                 is_members_only: crate::api::json::is_members_only(l),
+                watched_percent: parse_watched_percent(l),
                 ..Default::default()
             }))
         }
@@ -2270,6 +2280,24 @@ mod channel_tab_tests {
         for k in ["featured", "videos", "shorts", "playlists"] {
             assert!(kinds.iter().any(|(_, kind)| kind == k), "no {k} tab in {kinds:?}");
         }
+    }
+
+    #[test]
+    fn parses_watched_percent_from_thumbnail_overlay() {
+        let with_pct = serde_json::json!({
+            "thumbnailOverlays": [
+                { "thumbnailOverlayResumePlaybackRenderer": { "percentDurationWatched": 42 } }
+            ]
+        });
+        assert!((super::parse_watched_percent(&with_pct).unwrap() - 0.42).abs() < 1e-6);
+
+        let zero = serde_json::json!({
+            "thumbnailOverlays": [
+                { "thumbnailOverlayResumePlaybackRenderer": { "percentDurationWatched": 0 } }
+            ]
+        });
+        assert_eq!(super::parse_watched_percent(&zero), None);
+        assert_eq!(super::parse_watched_percent(&serde_json::json!({})), None);
     }
 }
 
