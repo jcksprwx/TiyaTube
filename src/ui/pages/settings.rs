@@ -233,6 +233,36 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Updates yt-dlp in-place (`yt-dlp -U`) and refreshes the detected version.
+    fn update_ytdlp(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let out = blocking(|| {
+                crate::api::streams::ytdlp_path().map(|p| {
+                    let mut c = std::process::Command::new(p);
+                    c.arg("-U");
+                    crate::api::streams::hide_window(&mut c);
+                    c.output()
+                        .map(|o| {
+                            let stdout = String::from_utf8_lossy(&o.stdout);
+                            let stderr = String::from_utf8_lossy(&o.stderr);
+                            stdout
+                                .lines()
+                                .chain(stderr.lines())
+                                .rev()
+                                .find(|l| !l.trim().is_empty())
+                                .unwrap_or("")
+                                .to_string()
+                        })
+                        .unwrap_or_else(|e| e.to_string())
+                })
+            })
+            .await;
+            let _ = this.update(cx, |t, cx| t.check_tools(cx));
+            let _ = cx.update(|cx| toast(cx, out.unwrap_or_else(|| "yt-dlp not found".into())));
+        })
+        .detach();
+    }
+
     fn load_sb_stats(&mut self, cx: &mut Context<Self>) {
         let s = store::settings_snapshot();
         self.sb_serial += 1;
@@ -1434,21 +1464,7 @@ impl SettingsPage {
             ))
             .child(row("Use IPv4 only", "Force IPv4 for new requests. Turn this off if YouTube flags your IPv4 connection.", switch("ipv4", s.ipv4_only, |s, v| s.ipv4_only = v, cx), cx))
             .child(row("Proxy", "Restart required", text_field(&self.input("proxy"), 320., cx), cx))
-            .child(row("Update yt-dlp", "", pill("ytu", Some("refresh-cw"), "Update", cx).on_click(|_, _, cx| {
-                cx.spawn(async move |cx| {
-                    let out = blocking(|| {
-                        crate::api::streams::ytdlp_path().map(|p| {
-                            let mut c = std::process::Command::new(p);
-                            c.arg("-U");
-                            crate::api::streams::hide_window(&mut c);
-                            c.output().map(|o| String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or("").to_string()).unwrap_or_else(|e| e.to_string())
-                        })
-                    })
-                    .await;
-                    let _ = cx.update(|cx| toast(cx, out.unwrap_or_else(|| "yt-dlp not found".into())));
-                })
-                .detach();
-            }), cx))
+            .child(row("Update yt-dlp", "", pill("ytu", Some("refresh-cw"), "Update", cx).on_click(cx.listener(|this, _, _, cx| this.update_ytdlp(cx))), cx))
     }
 
     fn downloads(&self, cx: &mut Context<Self>) -> Div {
@@ -1577,7 +1593,22 @@ impl SettingsPage {
             .child(row_text("Bundle ID", "com.tiyatube.desktop", div(), cx))
             .child(row_text("Data directory", &store::data_dir().display().to_string(), div(), cx))
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
-            .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
+            .child(row(
+                "yt-dlp",
+                self.ytdlp_version.as_deref().unwrap_or("not installed"),
+                if let Some(f) = crate::downloads::ytdlp_fetch() {
+                    fetch_progress("abt-ytdlp-prog", f, cx)
+                } else if self.ytdlp_version.is_some() {
+                    pill("abt-ytdlp-upd", Some("refresh-cw"), "Update", cx)
+                        .on_click(cx.listener(|this, _, _, cx| this.update_ytdlp(cx)))
+                        .into_any_element()
+                } else {
+                    pill("abt-get-ytdlp", Some("download"), &tf!("Get yt-dlp ({0})", crate::downloads::YTDLP_SIZE), cx)
+                        .on_click(|_, _, cx| crate::downloads::fetch_ytdlp(cx))
+                        .into_any_element()
+                },
+                cx,
+            ))
             .child({
                 use crate::updater::Status;
                 // read, not `default_global`: that counts as a change, and every
