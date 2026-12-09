@@ -1,7 +1,7 @@
 /* TiyaTube website interactivity */
 (() => {
   const REPO = "jcksprwx/TiyaTube";
-  const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+  const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
   const REPO_API = `https://api.github.com/repos/${REPO}`;
 
   // 0. Page loading animation
@@ -262,63 +262,101 @@
     })
     .catch(() => {});
 
-  fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } })
+  const channels = { stable: null, beta: null };
+  let activeChannel = "stable";
+
+  const applyRelease = (rel) => {
+    if (!rel || !rel.tag_name) return;
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const find = (re) => assets.find((a) => re.test(a.name));
+    const setup = find(/^TiyaTube-Setup\.exe$/i) || find(/setup\.exe$/i);
+    const zip = find(/windows-x64\.zip$/i);
+    const arm64Setup = find(/setup-arm64\.exe$/i);
+    const arm64Zip = find(/windows-arm64\.zip$/i);
+    const macDmg = find(/macos.*arm64\.dmg$/i) || find(/macos.*\.dmg$/i);
+    const appimage = find(/x86_64\.AppImage$/i) || find(/\.AppImage$/i);
+    const deb = find(/amd64\.deb$/i) || find(/\.deb$/i);
+    const rpm = find(/x86_64\.rpm$/i) || find(/\.rpm$/i);
+    const tar = find(/linux.*x86_64\.tar\.gz$/i) || find(/linux.*\.tar\.gz$/i);
+    const sums = find(/sha256sums\.txt$/i);
+    const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    const bind = (attr, asset, updateText = false) => {
+      if (!asset) return;
+      document.querySelectorAll(`[${attr}]`).forEach((a) => {
+        a.href = asset.browser_download_url;
+        if (updateText) a.textContent = asset.name;
+      });
+    };
+
+    bind("data-dl-setup", setup);
+    bind("data-dl-zip", zip);
+    bind("data-dl-arm64-setup", arm64Setup);
+    bind("data-dl-arm64-zip", arm64Zip);
+    bind("data-dl-macos-dmg", macDmg, true);
+    bind("data-dl-appimage", appimage);
+    bind("data-dl-deb", deb);
+    bind("data-dl-rpm", rpm);
+    bind("data-dl-tar", tar);
+
+    const chLink = document.getElementById("channel-release-link");
+    if (chLink && rel.html_url) chLink.href = rel.html_url;
+
+    if (setup) {
+      const meta = document.getElementById("setup-meta");
+      if (meta && setup.size) {
+        const digest = setup.digest ? ` · ${setup.digest.slice(0, 19)}…` : "";
+        meta.textContent = `${setup.name} (${mb(setup.size)})${digest}`;
+      }
+    }
+    if (zip) {
+      const zmeta = document.getElementById("zip-meta");
+      if (zmeta && zip.size) zmeta.textContent = `${zip.name} (${mb(zip.size)})`;
+    }
+    if (macDmg) {
+      const mmeta = document.getElementById("macos-meta");
+      if (mmeta && macDmg.size) mmeta.textContent = `macOS: ${macDmg.name} (${mb(macDmg.size)}) · Apple Silicon (.app + libmpv)`;
+    }
+    if (appimage) {
+      const lmeta = document.getElementById("linux-meta");
+      if (lmeta && appimage.size) lmeta.textContent = `${appimage.name} (${mb(appimage.size)}) · Includes bundled libmpv`;
+    }
+    if (sums) {
+      const slink = document.getElementById("sums-link");
+      if (slink) slink.href = sums.browser_download_url;
+    }
+  };
+
+  const chBtns = document.querySelectorAll("[data-channel]");
+  chBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ch = btn.getAttribute("data-channel");
+      if (!ch || !channels[ch]) return;
+      activeChannel = ch;
+      chBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+      applyRelease(channels[ch]);
+    });
+  });
+
+  fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } })
     .then((r) => (r.ok ? r.json() : null))
-    .then((rel) => {
-      if (!rel || !rel.tag_name) return;
+    .then((list) => {
+      if (!Array.isArray(list)) return;
+      channels.stable = list.find((r) => !r.draft && !r.prerelease) || null;
+      channels.beta = list.find((r) => !r.draft && r.prerelease) || null;
+
+      const stableTag = document.getElementById("stable-tag");
+      if (stableTag && channels.stable) stableTag.textContent = channels.stable.tag_name;
+      const betaTag = document.getElementById("beta-tag");
+      if (betaTag && channels.beta) betaTag.textContent = channels.beta.tag_name;
+      const betaDirect = document.getElementById("beta-direct-link");
+      if (betaDirect && channels.beta && channels.beta.html_url) betaDirect.href = channels.beta.html_url;
+
       const badge = document.getElementById("latest-tag");
-      if (badge) badge.textContent = `${rel.tag_name} · Windows, macOS & Linux`;
+      const primary = channels.stable || channels.beta;
+      if (badge && primary) badge.textContent = `${primary.tag_name} · Windows, macOS & Linux`;
 
-      const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      const find = (re) => assets.find((a) => re.test(a.name));
-      const setup = find(/^TiyaTube-Setup\.exe$/i) || find(/setup\.exe$/i);
-      const zip = find(/windows-x64\.zip$/i);
-      const arm64Setup = find(/setup-arm64\.exe$/i);
-      const arm64Zip = find(/windows-arm64\.zip$/i);
-      const macDmg = find(/macos.*\.dmg$/i);
-      const appimage = find(/\.AppImage$/i);
-      const deb = find(/\.deb$/i);
-      const rpm = find(/\.rpm$/i);
-      const tar = find(/linux.*\.tar\.gz$/i);
-      const sums = find(/sha256sums\.txt$/i);
-      const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-      const bind = (attr, asset) => {
-        if (asset) document.querySelectorAll(`[${attr}]`).forEach((a) => { a.href = asset.browser_download_url; });
-      };
-
-      bind("data-dl-setup", setup);
-      bind("data-dl-zip", zip);
-      bind("data-dl-arm64-setup", arm64Setup);
-      bind("data-dl-arm64-zip", arm64Zip);
-      bind("data-dl-macos-dmg", macDmg);
-      bind("data-dl-appimage", appimage);
-      bind("data-dl-deb", deb);
-      bind("data-dl-rpm", rpm);
-      bind("data-dl-tar", tar);
-
-      if (setup) {
-        const meta = document.getElementById("setup-meta");
-        if (meta && setup.size) {
-          const digest = setup.digest ? ` · ${setup.digest.slice(0, 19)}…` : "";
-          meta.textContent = `${setup.name} (${mb(setup.size)})${digest}`;
-        }
-      }
-      if (zip) {
-        const zmeta = document.getElementById("zip-meta");
-        if (zmeta && zip.size) zmeta.textContent = `${zip.name} (${mb(zip.size)})`;
-      }
-      if (macDmg) {
-        const mmeta = document.getElementById("macos-meta");
-        if (mmeta && macDmg.size) mmeta.textContent = `macOS: ${macDmg.name} (${mb(macDmg.size)}) · Apple Silicon (.app + libmpv)`;
-      }
-      if (appimage) {
-        const lmeta = document.getElementById("linux-meta");
-        if (lmeta && appimage.size) lmeta.textContent = `${appimage.name} (${mb(appimage.size)}) · Includes bundled libmpv`;
-      }
-      if (sums) {
-        const slink = document.getElementById("sums-link");
-        if (slink) slink.href = sums.browser_download_url;
-      }
+      const selected = channels[activeChannel] || primary;
+      if (selected) applyRelease(selected);
     })
     .catch(() => {});
 })();
