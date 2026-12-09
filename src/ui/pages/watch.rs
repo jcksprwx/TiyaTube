@@ -936,7 +936,7 @@ impl WatchPage {
                                         .flatten()
                                         .cloned()
                                 };
-                                open_menu(ev.position(), download_menu_items(&v_dl, ev.position(), streams.as_ref()), window, cx);
+                                open_menu(ev.position(), download_menu_items(&v_dl, ev.position(), streams.as_deref()), window, cx);
                             }))
                             .child(pill("w-save", Some("bookmark"), "Save", cx).on_click(move |_, window, cx| {
                                 crate::ui::app::open_save_dialog(v_save.clone(), window, cx)

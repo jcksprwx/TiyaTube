@@ -920,10 +920,11 @@ impl Render for PlayerView {
                     .occlude()
                     .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Download")).build(window, cx))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |ev, window, cx| {
+                    .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                         cx.stop_propagation();
-                        open_menu(ev.position(), download_menu_items(&video, ev.position()), window, cx);
-                    }),
+                        let streams = this.player.read(cx).streams.clone();
+                        open_menu(ev.position(), download_menu_items(&video, ev.position(), streams.as_deref()), window, cx);
+                    })),
             );
         }
 

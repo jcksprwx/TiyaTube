@@ -129,7 +129,7 @@ impl Render for TrackMenu {
                 .on_click(cx.listener(|this, _, window, cx| {
                     open_menu(
                         this.anchor,
-                        super::cards::download_menu_items(&this.video, this.anchor),
+                        super::cards::download_menu_items(&this.video, this.anchor, None),
                         window,
                         cx,
                     )
