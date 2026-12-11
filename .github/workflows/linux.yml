@@ -29,7 +29,7 @@ jobs:
     # the oldest supported Ubuntu keeps the binary compatible with older glibc
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: System libraries
         run: |
@@ -250,7 +250,7 @@ jobs:
           test -x /usr/bin/tiyatube
           ls /usr/share/applications/tiyatube.desktop
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: |

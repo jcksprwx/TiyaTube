@@ -124,7 +124,7 @@ pub fn pal(cx: &App) -> Pal {
 }
 
 pub fn rem_size_for_scale(scale: f32) -> Pixels {
-    px(16.0 * scale.clamp(0.75, 1.5))
+    px(16.0 * scale.clamp(crate::store::UI_SCALE_MIN, crate::store::UI_SCALE_MAX))
 }
 
 pub fn ui_rem_size() -> Pixels {
@@ -534,7 +534,8 @@ mod theme_pal_tests {
     fn rem_size_clamps_and_scales_base_16() {
         use super::rem_size_for_scale;
         use gpui_kit::px;
-        assert_eq!(rem_size_for_scale(0.5), px(12.0));
+        assert_eq!(rem_size_for_scale(0.25), px(8.0));
+        assert_eq!(rem_size_for_scale(0.5), px(8.0));
         assert_eq!(rem_size_for_scale(0.9), px(14.4));
         assert_eq!(rem_size_for_scale(1.0), px(16.0));
         assert_eq!(rem_size_for_scale(1.25), px(20.0));
