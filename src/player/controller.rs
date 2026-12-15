@@ -802,12 +802,13 @@ impl Player {
                             return;
                         }
                         self.hold_picture = None;
+                        let (fw, fh, fdata) = rotate_bgra(f.width, f.height, f.data, self.rotation);
                         self.ambient_tick += 1;
                         // Each change re-renders the whole watch page around the glow: follow
                         // the picture's colours about once a second, and only clear changes
                         let ambient_due = self.ambient.is_none() || self.ambient_at.elapsed() >= std::time::Duration::from_millis(900);
                         if ambient_due && self.ambient_tick % 12 == 1 && store::settings_snapshot().ambient_mode {
-                            if let Some(c) = average_color(&f.data, f.width, f.height) {
+                            if let Some(c) = average_color(&fdata, fw, fh) {
                                 let changed = self.ambient.map(|o| (o.r - c.r).abs() + (o.g - c.g).abs() + (o.b - c.b).abs() > 0.08).unwrap_or(true);
                                 if changed {
                                     self.ambient_at = std::time::Instant::now();
@@ -818,9 +819,9 @@ impl Player {
                         }
                         // a few looks a second are enough to follow the bars
                         if self.ambient_tick % 10 == 0 && store::settings_snapshot().aspect_mode == "auto" {
-                            self.auto_crop.feed(super::aspect::detect_bars(&f.data, f.width, f.height));
+                            self.auto_crop.feed(super::aspect::detect_bars(&fdata, fw, fh));
                         }
-                        if let Some(buf) = image::RgbaImage::from_raw(f.width, f.height, f.data) {
+                        if let Some(buf) = image::RgbaImage::from_raw(fw, fh, fdata) {
                             let img = Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(buf)]));
                             if let Some(old) = self.frame.replace(img) {
                                 self.old_frames.push(old);
@@ -2619,9 +2620,9 @@ impl Player {
     }
 
     pub fn set_rotation(&mut self, degrees: u16) {
-        self.rotation = degrees;
+        self.rotation = degrees % 360;
         if let Some(mpv) = &self.mpv {
-            mpv.set("video-rotate", &degrees.to_string());
+            mpv.redraw();
         }
     }
 
@@ -3356,15 +3357,99 @@ fn rotation_for_video(current_id: Option<&str>, next_id: &str, rotation: u16) ->
     if current_id == Some(next_id) { rotation } else { 0 }
 }
 
+/// Rotates a BGRA pixel buffer clockwise by 0, 90, 180, or 270 degrees.
+/// Needed because libmpv's software render API (`sw`) ignores `video-rotate`.
+fn rotate_bgra(w: u32, h: u32, data: Vec<u8>, degrees: u16) -> (u32, u32, Vec<u8>) {
+    let deg = degrees % 360;
+    let (wu, hu) = (w as usize, h as usize);
+    if deg == 0 || wu == 0 || hu == 0 || data.len() != wu * hu * 4 {
+        return (w, h, data);
+    }
+    let mut out = vec![0u8; data.len()];
+    let src: &[[u8; 4]] = bytemuck_pixels(&data);
+    let dst: &mut [[u8; 4]] = bytemuck_pixels_mut(&mut out);
+    match deg {
+        90 => {
+            for y in 0..hu {
+                let nx = hu - 1 - y;
+                for x in 0..wu {
+                    dst[x * hu + nx] = src[y * wu + x];
+                }
+            }
+            (h, w, out)
+        }
+        180 => {
+            let n = wu * hu;
+            for i in 0..n {
+                dst[n - 1 - i] = src[i];
+            }
+            (w, h, out)
+        }
+        270 => {
+            for y in 0..hu {
+                for x in 0..wu {
+                    let ny = wu - 1 - x;
+                    dst[ny * hu + y] = src[y * wu + x];
+                }
+            }
+            (h, w, out)
+        }
+        _ => (w, h, data),
+    }
+}
+
+fn bytemuck_pixels(bytes: &[u8]) -> &[[u8; 4]] {
+    let (prefix, pixels, suffix) = unsafe { bytes.align_to::<[u8; 4]>() };
+    debug_assert!(prefix.is_empty() && suffix.is_empty());
+    pixels
+}
+
+fn bytemuck_pixels_mut(bytes: &mut [u8]) -> &mut [[u8; 4]] {
+    let (prefix, pixels, suffix) = unsafe { bytes.align_to_mut::<[u8; 4]>() };
+    debug_assert!(prefix.is_empty() && suffix.is_empty());
+    pixels
+}
+
 #[cfg(test)]
 mod rotation_tests {
-    use super::rotation_for_video;
+    use super::{rotate_bgra, rotation_for_video};
 
     #[test]
     fn rotation_belongs_to_the_current_video() {
         assert_eq!(rotation_for_video(Some("a"), "a", 270), 270);
         assert_eq!(rotation_for_video(Some("a"), "b", 270), 0);
         assert_eq!(rotation_for_video(None, "b", 270), 0);
+    }
+
+    #[test]
+    fn rotates_bgra_frames_clockwise() {
+        // 2x3 image:
+        // [1, 2]
+        // [3, 4]
+        // [5, 6]
+        let px = |v: u8| [v, 0, 0, 255];
+        let src: Vec<u8> = [1, 2, 3, 4, 5, 6].into_iter().flat_map(px).collect();
+
+        let (w90, h90, d90) = rotate_bgra(2, 3, src.clone(), 90);
+        assert_eq!((w90, h90), (3, 2));
+        // 90 deg CW:
+        // [5, 3, 1]
+        // [6, 4, 2]
+        let got90: Vec<u8> = d90.chunks_exact(4).map(|c| c[0]).collect();
+        assert_eq!(got90, vec![5, 3, 1, 6, 4, 2]);
+
+        let (w180, h180, d180) = rotate_bgra(2, 3, src.clone(), 180);
+        assert_eq!((w180, h180), (2, 3));
+        let got180: Vec<u8> = d180.chunks_exact(4).map(|c| c[0]).collect();
+        assert_eq!(got180, vec![6, 5, 4, 3, 2, 1]);
+
+        let (w270, h270, d270) = rotate_bgra(2, 3, src, 270);
+        assert_eq!((w270, h270), (3, 2));
+        // 270 deg CW:
+        // [2, 4, 6]
+        // [1, 3, 5]
+        let got270: Vec<u8> = d270.chunks_exact(4).map(|c| c[0]).collect();
+        assert_eq!(got270, vec![2, 4, 6, 1, 3, 5]);
     }
 }
 
