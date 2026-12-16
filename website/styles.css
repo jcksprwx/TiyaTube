@@ -883,4 +883,130 @@ body.is-loaded .hero__inner {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   html { scroll-behavior: auto; }
   .hero__inner { opacity: 1; transform: none; }
+  .tiya-cursor, .tiya-cursor-aura, .tiya-cursor-ripple { display: none !important; }
+}
+
+/* ---------- stylish animated custom cursor ---------- */
+@media (hover: hover) and (pointer: fine) {
+  body.has-custom-cursor,
+  body.has-custom-cursor * {
+    cursor: none !important;
+  }
+
+  .tiya-cursor-aura {
+    position: fixed;
+    top: 0; left: 0;
+    width: 180px; height: 180px;
+    margin-left: -90px; margin-top: -90px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9996;
+    opacity: 0;
+    background: radial-gradient(circle, rgba(255, 0, 51, 0.14) 0%, rgba(122, 60, 245, 0.09) 42%, transparent 72%);
+    filter: blur(8px);
+    transition: opacity 0.35s var(--ease);
+    will-change: transform, opacity;
+  }
+
+  .tiya-cursor {
+    position: fixed;
+    top: 0; left: 0;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.25s var(--ease);
+  }
+
+  body.has-custom-cursor.cursor-visible .tiya-cursor,
+  body.has-custom-cursor.cursor-visible .tiya-cursor-aura {
+    opacity: 1;
+  }
+
+  .tiya-cursor__ring {
+    position: fixed;
+    top: 0; left: 0;
+    width: 36px; height: 36px;
+    margin-left: -18px; margin-top: -18px;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform;
+    transition: width 0.28s var(--ease), height 0.28s var(--ease), margin 0.28s var(--ease), background-color 0.28s var(--ease), box-shadow 0.28s var(--ease);
+    box-shadow: 0 0 18px -4px rgba(255, 0, 51, 0.45), 0 0 24px -6px rgba(122, 60, 245, 0.45);
+  }
+
+  .tiya-cursor__ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    padding: 1.75px;
+    background: conic-gradient(from 0deg, var(--red), var(--violet-2), rgba(255, 255, 255, 0.65), var(--violet), var(--red));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: cursorRingSpin 3.2s linear infinite;
+  }
+
+  .tiya-cursor__dot {
+    position: fixed;
+    top: 0; left: 0;
+    width: 7px; height: 7px;
+    margin-left: -3.5px; margin-top: -3.5px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: #ffffff;
+    box-shadow: 0 0 10px 2px rgba(255, 0, 51, 0.85), 0 0 18px 3px rgba(122, 60, 245, 0.65);
+    will-change: transform;
+    transition: width 0.22s var(--ease), height 0.22s var(--ease), margin 0.22s var(--ease), background-color 0.22s var(--ease), opacity 0.22s var(--ease);
+  }
+
+  body.cursor-hover .tiya-cursor__ring {
+    width: 54px; height: 54px;
+    margin-left: -27px; margin-top: -27px;
+    background-color: rgba(122, 60, 245, 0.1);
+    box-shadow: 0 0 28px -2px rgba(255, 0, 51, 0.65), 0 0 36px -4px rgba(122, 60, 245, 0.7);
+  }
+
+  body.cursor-hover .tiya-cursor__ring::before {
+    animation-duration: 1.3s;
+  }
+
+  body.cursor-hover .tiya-cursor__dot {
+    width: 10px; height: 10px;
+    margin-left: -5px; margin-top: -5px;
+    background: var(--red-2);
+  }
+
+  body.cursor-down .tiya-cursor__ring {
+    width: 28px; height: 28px;
+    margin-left: -14px; margin-top: -14px;
+    background-color: rgba(255, 0, 51, 0.16);
+  }
+
+  body.cursor-down .tiya-cursor__dot {
+    width: 5px; height: 5px;
+    margin-left: -2.5px; margin-top: -2.5px;
+  }
+
+  .tiya-cursor-ripple {
+    position: fixed;
+    top: 0; left: 0;
+    width: 14px; height: 14px;
+    margin-left: -7px; margin-top: -7px;
+    border-radius: 50%;
+    border: 1.5px solid var(--red-2);
+    box-shadow: 0 0 14px rgba(122, 60, 245, 0.75);
+    pointer-events: none;
+    z-index: 9998;
+    animation: cursorClickRipple 0.55s var(--ease) forwards;
+  }
+
+  @keyframes cursorRingSpin {
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes cursorClickRipple {
+    0% { transform: translate3d(var(--cx), var(--cy), 0) scale(0.7); opacity: 0.95; }
+    100% { transform: translate3d(var(--cx), var(--cy), 0) scale(3.6); opacity: 0; }
+  }
 }
