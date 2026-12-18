@@ -568,6 +568,8 @@ pub enum Dialog {
     Confirm { title: String, body: String, confirm: String, on_confirm: Arc<dyn Fn(&mut Window, &mut App)> },
     /// a newer version is on GitHub
     Update,
+    /// Live decoder-to-output signal path modal
+    VideoPipeline,
 }
 
 /// State of the TV device-code sign-in shown in the sign-in dialog.
@@ -1424,6 +1426,7 @@ pub struct AppView {
     sidebar_cache: Option<SidebarData>,
     last_bounds_save: std::time::Instant,
     dialog: Option<Dialog>,
+    pipeline_tick: Option<Task<()>>,
     /// the signed-in account's playlists for the Save dialog (None while loading)
     yt_playlists: Option<Vec<PlaylistItem>>,
     yt_playlist_session: Option<std::sync::Arc<()>>,
@@ -1825,6 +1828,7 @@ impl AppView {
             sidebar_cache: None,
             last_bounds_save: std::time::Instant::now(),
             dialog: None,
+            pipeline_tick: None,
             yt_playlists: None,
             yt_playlist_session: None,
             favorite_membership: None,
@@ -4749,14 +4753,291 @@ impl AppView {
         div().flex().flex_col().child(hero).child(body).into_any_element()
     }
 
+    fn render_video_pipeline(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let p = pal(cx);
+        if self.pipeline_tick.is_none() {
+            self.pipeline_tick = Some(cx.spawn(async move |this, cx| loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(1000)).await;
+                let open = this.update(cx, |this, cx| {
+                    let open = matches!(this.dialog, Some(Dialog::VideoPipeline));
+                    if open {
+                        cx.notify();
+                    } else {
+                        this.pipeline_tick = None;
+                    }
+                    open
+                });
+                if !matches!(open, Ok(true)) {
+                    break;
+                }
+            }));
+        }
+
+        let snap = player(cx).read(cx).pipeline_snapshot();
+        let node_circle = |ic: &str, active: bool| {
+            let ring_bg = if active { p.accent.opacity(0.14) } else { p.chip };
+            let ring_border = if active { p.accent.opacity(0.65) } else { p.border };
+            div()
+                .size(px(34.))
+                .flex_none()
+                .rounded_full()
+                .bg(ring_bg)
+                .border_1()
+                .border_color(ring_border)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(ic).size(px(16.)).text_color(if active { p.text } else { p.text2 }))
+        };
+
+        let connector = |dot: bool| {
+            div()
+                .w(px(34.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(div().w(px(1.5)).flex_1().min_h(px(12.)).bg(p.accent.opacity(0.35)))
+                .when(dot, |d| {
+                    d.child(
+                        div()
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(p.accent)
+                            .border_2()
+                            .border_color(p.surface2),
+                    )
+                    .child(div().w(px(1.5)).h(px(10.)).bg(p.accent.opacity(0.35)))
+                })
+        };
+
+        let kv = |label: &str, value: String| {
+            div()
+                .flex()
+                .items_baseline()
+                .gap_2()
+                .text_sm()
+                .child(div().text_color(p.text2).child(format!("{}:", t(label))))
+                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(value))
+        };
+
+        let stage = |ic: &str, active: bool, show_dot: bool, is_last: bool, heading: &str, content: AnyElement| {
+            div()
+                .flex()
+                .items_stretch()
+                .gap_3()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(node_circle(ic, active))
+                        .when(!is_last, |d| d.child(connector(show_dot))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .pb(if is_last { px(4.) } else { px(16.) })
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(p.text2)
+                                .child(t(heading).to_uppercase()),
+                        )
+                        .child(content),
+                )
+        };
+
+        let source_body = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_sm().font_weight(FontWeight::BOLD).text_color(p.text).child(snap.source_title))
+            .when(!snap.pills.is_empty(), |d| {
+                d.child(
+                    div().flex().flex_wrap().gap_1p5().children(snap.pills.into_iter().map(|tag| {
+                        div()
+                            .px_2p5()
+                            .py_0p5()
+                            .rounded_full()
+                            .bg(p.chip)
+                            .border_1()
+                            .border_color(p.border)
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(p.text)
+                            .child(tag)
+                    })),
+                )
+            })
+            .into_any_element();
+
+        let decoder_body = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(kv("Video decoder", snap.video_decoder))
+            .child(kv("Audio decoder", snap.audio_decoder))
+            .child(kv("Pixel format", snap.pixel_format))
+            .child(kv("Frames", snap.frames_text))
+            .into_any_element();
+
+        let processing_body = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(kv("Transform", snap.transform_text))
+            .child(kv("Tempo", snap.tempo_text))
+            .child(kv("Equalizer", snap.eq_text))
+            .child(kv("Volume", snap.volume_text))
+            .child(kv("Buffer", snap.buffer_text))
+            .into_any_element();
+
+        let output_body = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(kv("Video output", snap.output_video))
+            .child(kv("Audio output", snap.output_audio))
+            .child(kv("A/V sync", snap.av_sync_text))
+            .into_any_element();
+
+        let header = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pb_3()
+            .border_b_1()
+            .border_color(p.border)
+            .child(div().mx_auto().w(px(36.)).h(px(4.)).rounded_full().bg(p.border))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(p.text).child(t("Video Pipeline")))
+                            .child(div().text_xs().text_color(p.text2).child(t("Live signal path, decoder to output"))),
+                    )
+                    .child(
+                        div()
+                            .id("dlg-pipeline-close")
+                            .size_8()
+                            .rounded_full()
+                            .bg(p.chip)
+                            .border_1()
+                            .border_color(p.border)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(p.hover))
+                            .child(icon("x").size_4().text_color(p.text))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.dialog = None;
+                                this.pipeline_tick = None;
+                                cx.notify();
+                            })),
+                    ),
+            );
+
+        let footer = div()
+            .pt_3()
+            .border_t_1()
+            .border_color(p.border)
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id("dlg-pipeline-stats")
+                    .flex_1()
+                    .h_9()
+                    .rounded_full()
+                    .bg(p.chip)
+                    .border_1()
+                    .border_color(p.border)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.text)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(p.hover))
+                    .child(icon("arrow-left").size_4().text_color(p.text))
+                    .child(t("Details"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.dialog = None;
+                        this.pipeline_tick = None;
+                        player(cx).update(cx, |pl, cx| {
+                            pl.show_stats = true;
+                            cx.notify();
+                        });
+                        cx.notify();
+                    })),
+            )
+            .child(
+                div()
+                    .id("dlg-pipeline-done")
+                    .flex_1()
+                    .h_9()
+                    .rounded_full()
+                    .bg(p.accent)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(white())
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.92))
+                    .child(t("Done"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.dialog = None;
+                        this.pipeline_tick = None;
+                        cx.notify();
+                    })),
+            );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(header)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .pt_1()
+                    .child(stage("film", snap.active, false, false, "Source info", source_body))
+                    .child(stage("zap", snap.active, true, false, "Decoder", decoder_body))
+                    .child(stage("sparkles", snap.active, true, false, "Processing & DSP", processing_body))
+                    .child(stage("audio-lines", snap.active, false, true, "Output", output_body)),
+            )
+            .child(footer)
+            .into_any_element()
+    }
+
     fn render_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
-        let wide = matches!(d, Dialog::SignIn | Dialog::WebSignIn);
+        let wide = matches!(d, Dialog::SignIn | Dialog::WebSignIn | Dialog::VideoPipeline);
         let hero = matches!(d, Dialog::Update);
         let body: AnyElement = match d {
             Dialog::SignIn => self.render_sign_in(cx),
             Dialog::WebSignIn => self.render_web_sign_in(cx),
+            Dialog::VideoPipeline => self.render_video_pipeline(cx),
             Dialog::SaveToPlaylist(v) => {
                 let v = v.clone();
                 let hide_local = store::settings_snapshot().only_youtube_playlists_in_save && crate::api::auth::signed_in();

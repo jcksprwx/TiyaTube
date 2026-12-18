@@ -170,6 +170,25 @@ pub struct Player {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct PipelineSnapshot {
+    pub active: bool,
+    pub source_title: String,
+    pub pills: Vec<String>,
+    pub video_decoder: String,
+    pub audio_decoder: String,
+    pub pixel_format: String,
+    pub frames_text: String,
+    pub transform_text: String,
+    pub eq_text: String,
+    pub tempo_text: String,
+    pub volume_text: String,
+    pub buffer_text: String,
+    pub output_video: String,
+    pub output_audio: String,
+    pub av_sync_text: String,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct SessionMetrics {
     pub active_engine: bool,
     pub hwdec: Option<String>,
@@ -2239,6 +2258,186 @@ impl Player {
         }
         out.push(("Position", tf!("{0} / {1} s", format_args!("{:.1}", self.time), format_args!("{:.1}", self.duration))));
         out
+    }
+
+    /// Structured live signal path for the Video Pipeline modal.
+    pub fn pipeline_snapshot(&self) -> PipelineSnapshot {
+        let Some(m) = &self.mpv else {
+            return PipelineSnapshot {
+                active: false,
+                source_title: translate("No active stream").into(),
+                ..Default::default()
+            };
+        };
+        let f = |k: &str| m.get_f64(k);
+        let st = |k: &str| m.get_string(k).filter(|s| !s.is_empty());
+
+        let is_local = self.video.as_ref().is_some_and(|v| v.id.starts_with("local:"));
+        let stream_src = self.streams.as_ref().map(|s| s.source).unwrap_or("");
+        let source_title = if is_local {
+            translate("Local Media").into()
+        } else if stream_src.is_empty() {
+            "YouTube".to_string()
+        } else {
+            format!("YouTube · {stream_src}")
+        };
+
+        let mut pills: Vec<String> = Vec::new();
+        let (w, h) = (f("video-params/w").unwrap_or(0.0), f("video-params/h").unwrap_or(0.0));
+        let fps = f("container-fps").or_else(|| f("estimated-vf-fps")).unwrap_or(0.0);
+        if self.audio_only {
+            pills.push(translate("Audio only").into());
+        } else if h > 0.0 {
+            pills.push(format!("{}p", h as u32));
+        }
+        let vcodec_raw = st("video-codec");
+        if !self.audio_only {
+            if let Some(vc) = &vcodec_raw {
+                let short = vc
+                    .split(['(', ',', ' '])
+                    .next()
+                    .unwrap_or(vc)
+                    .trim()
+                    .to_uppercase();
+                if !short.is_empty() {
+                    pills.push(short);
+                }
+            }
+            if fps > 0.0 {
+                pills.push(format!("{fps:.0} fps"));
+            }
+        }
+        if let Some(rate) = f("audio-params/samplerate") {
+            pills.push(format!("{:.1} kHz", rate / 1000.0));
+        }
+        if let Some(ch) = f("audio-params/channel-count") {
+            pills.push(match ch as u32 {
+                1 => translate("Mono").into(),
+                2 => translate("Stereo").into(),
+                n => format!("{n} ch"),
+            });
+        }
+
+        let hw = st("hwdec-current").filter(|s| s != "no");
+        let video_decoder = if self.audio_only {
+            translate("Disabled (audio only)").into()
+        } else {
+            let codec = vcodec_raw
+                .as_deref()
+                .and_then(|s| s.split(['(', ',']).next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("libmpv");
+            match hw {
+                Some(h) => format!("{codec} ({h})"),
+                None => format!("{codec} ({})", translate("software")),
+            }
+        };
+
+        let acodec = st("audio-codec-name")
+            .or_else(|| st("audio-codec"))
+            .unwrap_or_else(|| "—".to_string());
+        let a_fmt = st("audio-params/format").unwrap_or_default();
+        let audio_decoder = if a_fmt.is_empty() {
+            acodec
+        } else {
+            format!("{acodec} · {a_fmt}")
+        };
+
+        let pixel_format = if self.audio_only {
+            "—".to_string()
+        } else {
+            st("video-params/hw-pixelformat")
+                .or_else(|| st("video-params/pixelformat"))
+                .unwrap_or_else(|| "—".to_string())
+        };
+
+        let dropped = f("frame-drop-count").unwrap_or(0.0) + f("decoder-frame-drop-count").unwrap_or(0.0);
+        let shown = f("estimated-frame-number").unwrap_or(0.0);
+        let frames_text = if self.audio_only {
+            "—".to_string()
+        } else {
+            tf!("{0} dropped / {1} frames", format_args!("{:.0}", dropped), format_args!("{:.0}", shown))
+        };
+
+        let settings = crate::store::settings_snapshot();
+        let transform_text = if self.audio_only {
+            "—".to_string()
+        } else {
+            let mut parts = vec![format!("{}°", self.rotation)];
+            if !settings.aspect_mode.is_empty() {
+                parts.push(settings.aspect_mode.clone());
+            }
+            if settings.ambient_mode {
+                parts.push(translate("Ambient").into());
+            }
+            parts.join(" · ")
+        };
+
+        let eq_text = if self.eq_preset.is_empty() || self.eq_preset.eq_ignore_ascii_case("off") {
+            translate("Flat").into()
+        } else {
+            self.eq_preset.clone()
+        };
+
+        let tempo_text = format!("{:.2}x", self.speed);
+        let mut vol_parts = vec![format!("{:.0}%{}", self.volume, if self.muted { translate(" (muted)") } else { "" })];
+        if settings.normalize_volume {
+            if let Some(db) = self.streams.as_ref().and_then(|s| s.loudness_db) {
+                vol_parts.push(format!("{db:+.1} dB"));
+            } else {
+                vol_parts.push(translate("Normalized").into());
+            }
+        }
+        let volume_text = vol_parts.join(" · ");
+
+        let buf_sec = f("demuxer-cache-duration").unwrap_or(0.0);
+        let buf_mb = f("demuxer-cache-state/fw-bytes").map(|b| b / 1048576.0).unwrap_or(0.0);
+        let buffer_text = format!("{buf_sec:.1} s · {buf_mb:.1} MB");
+
+        let output_video = if self.audio_only {
+            translate("Audio only").into()
+        } else if w > 0.0 {
+            format!("GPUI Surface · {w:.0}×{h:.0}")
+        } else {
+            "GPUI Surface (libmpv SW)".to_string()
+        };
+
+        let ao = st("current-ao").unwrap_or_else(|| "auto".to_string());
+        let out_rate = f("audio-out-params/samplerate")
+            .or_else(|| f("audio-params/samplerate"))
+            .map(|r| format!("{:.1} kHz", r / 1000.0))
+            .unwrap_or_default();
+        let out_ch = st("audio-out-params/channels")
+            .or_else(|| f("audio-params/channel-count").map(|c| format!("{c:.0} ch")))
+            .unwrap_or_default();
+        let output_audio = [Some(ao), (!out_rate.is_empty()).then_some(out_rate), (!out_ch.is_empty()).then_some(out_ch)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+
+        let av_sync_text = f("avsync")
+            .map(|a| format!("{:+.1} ms", a * 1000.0))
+            .unwrap_or_else(|| "—".to_string());
+
+        PipelineSnapshot {
+            active: true,
+            source_title,
+            pills,
+            video_decoder,
+            audio_decoder,
+            pixel_format,
+            frames_text,
+            transform_text,
+            eq_text,
+            tempo_text,
+            volume_text,
+            buffer_text,
+            output_video,
+            output_audio,
+            av_sync_text,
+        }
     }
 
     // ───── transport controls ─────

@@ -954,6 +954,9 @@ impl WatchPage {
                                         d.child(div().mx_4().mt_1().h(px(2.)).rounded_full().bg(p.text3).child(div().h_full().w(relative(r)).bg(p.text)))
                                     }),
                             )
+                            .child(pill("w-pipeline", Some("audio-lines"), "Pipeline", cx).on_click(move |_, window, cx| {
+                                crate::ui::app::open_dialog(crate::ui::app::Dialog::VideoPipeline, window, cx);
+                            }))
                             .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
                                 copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
                             }))
