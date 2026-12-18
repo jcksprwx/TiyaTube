@@ -4790,23 +4790,46 @@ impl AppView {
                 .child(icon(ic).size(px(16.)).text_color(if active { p.text } else { p.text2 }))
         };
 
-        let connector = |dot: bool| {
+        let connector = |stage_idx: usize, active: bool| {
+            let start = (stage_idx as f32) / 3.0;
+            let span = 1.0 / 3.0;
             div()
+                .relative()
                 .w(px(34.))
+                .flex_1()
+                .min_h(px(20.))
                 .flex()
-                .flex_col()
-                .items_center()
-                .child(div().w(px(1.5)).flex_1().min_h(px(12.)).bg(p.accent.opacity(0.35)))
-                .when(dot, |d| {
+                .justify_center()
+                .child(div().w(px(1.5)).h_full().bg(p.accent.opacity(0.35)))
+                .when(active, |d| {
                     d.child(
                         div()
-                            .size(px(8.))
+                            .absolute()
+                            .left(px(12.))
+                            .size(px(10.))
                             .rounded_full()
                             .bg(p.accent)
                             .border_2()
-                            .border_color(p.surface2),
+                            .border_color(p.surface2)
+                            .with_animation(
+                                ("pipeline-pulse", stage_idx),
+                                Animation::new(std::time::Duration::from_millis(2400)).repeat(),
+                                move |dot, t| {
+                                    let local = ((t - start) / span).clamp(0.0, 1.0);
+                                    let visible = t >= start && t <= start + span;
+                                    let fade = if !visible {
+                                        0.0
+                                    } else if local < 0.15 {
+                                        local / 0.15
+                                    } else if local > 0.85 {
+                                        (1.0 - local) / 0.15
+                                    } else {
+                                        1.0
+                                    };
+                                    dot.top(relative(local * 0.86)).opacity(fade)
+                                },
+                            ),
                     )
-                    .child(div().w(px(1.5)).h(px(10.)).bg(p.accent.opacity(0.35)))
                 })
         };
 
@@ -4820,7 +4843,7 @@ impl AppView {
                 .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(value))
         };
 
-        let stage = |ic: &str, active: bool, show_dot: bool, is_last: bool, heading: &str, content: AnyElement| {
+        let stage = |stage_idx: usize, ic: &str, active: bool, is_last: bool, heading: &str, content: AnyElement| {
             div()
                 .flex()
                 .items_stretch()
@@ -4830,8 +4853,9 @@ impl AppView {
                         .flex()
                         .flex_col()
                         .items_center()
+                        .flex_none()
                         .child(node_circle(ic, active))
-                        .when(!is_last, |d| d.child(connector(show_dot))),
+                        .when(!is_last, |d| d.child(connector(stage_idx, active))),
                 )
                 .child(
                     div()
@@ -5020,10 +5044,10 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .pt_1()
-                    .child(stage("film", snap.active, false, false, "Source info", source_body))
-                    .child(stage("zap", snap.active, true, false, "Decoder", decoder_body))
-                    .child(stage("sparkles", snap.active, true, false, "Processing & DSP", processing_body))
-                    .child(stage("audio-lines", snap.active, false, true, "Output", output_body)),
+                    .child(stage(0, "film", snap.active, false, "Source info", source_body))
+                    .child(stage(1, "zap", snap.active, false, "Decoder", decoder_body))
+                    .child(stage(2, "sparkles", snap.active, false, "Processing & DSP", processing_body))
+                    .child(stage(3, "audio-lines", snap.active, true, "Output", output_body)),
             )
             .child(footer)
             .into_any_element()
